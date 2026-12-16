@@ -112,6 +112,13 @@ Frame Warp enabled, then run
 `python port/tools/rustgs.py test -- --lib reflex:: -- --include-ignored --test-threads=1`.
 Use `DHD_NGX_LOG=1` only for driver diagnostics.
 
+In a live Direct3D 12 race at 1.5x with Boost, Frame Warp, 16x anisotropic filtering and
+anti-aliasing off, nine paired frames showed active scene correction. All 97,398 sampled HUD
+pixels matched between the two images in each pair, counting 15,525 on the PUNCH panel, 55,728
+on the speed display and 26,145 on the place digits across the nine pairs. In the background,
+204,816 of 209,979 sampled pixels changed. The live comparison did not verify a moving centred
+race marker. Only the synthetic test covered a centred marker.
+
 ## Earlier checks before HUD separation
 
 A launcher `--play` race with Boost and Frame Warp enabled confirmed matching
