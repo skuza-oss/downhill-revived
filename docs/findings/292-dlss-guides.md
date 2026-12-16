@@ -40,7 +40,7 @@ After a reset both motion components were zero. This checks the sign, jitter con
 and format. A Quality race then produced depth from 0 to 0.1179599 and motion
 above the threshold in 2304 of 2304 sampled pixels. In a DLAA race, three
 1024-pixel rows showed motion and the sampled depth maximum varied from
-0.1160302 to 0.1554387. These sparse samples show that the guides change
+0.1160302 to 0.1853590. These sparse samples show that the guides change
 during play. They do not measure how well the colour search follows riders.
 
 ## References

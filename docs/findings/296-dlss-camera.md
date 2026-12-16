@@ -18,7 +18,7 @@ Check the ordinary path with DLSS unavailable.
   the GS projection, track the previous render and move the scene in both vertex paths.
 - [x] 2026-12-16. Focused tests cover the projection, relative camera motion, resets
   and draw classification. Check both native WGSL modules and the Windows C bridge.
-- [ ] Verify live race output with the other DLSS features (291 to 294).
+- [x] 2026-12-16. Verify live DLAA and Quality output. See 293 and 294 for hardware limits.
 
 ## Decisions
 
@@ -75,3 +75,10 @@ and guide passes supplied Quality at 768x672 to 1152x1008 and DLAA at
 1024x896 to 1024x896. Both runs logged successful NGX feature 1 evaluations
 and changing motion and depth (292). Without the runtime the ordinary
 1152x1008 SMAA path ran and the game exited successfully.
+
+Across 80 matched DLAA race fields, the pre-reconstruction scanout and the
+presented frame agreed on every RGB value sampled in the PUNCH label
+(99,280 pixels) and the speed display (206,080 pixels). The sampled scene
+changed at 7,462,769 of 9,825,600 pixels. These are two HUD regions in a
+single view. The captures do not establish image quality for every HUD layout
+or performance under normal play.
