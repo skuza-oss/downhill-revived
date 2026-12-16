@@ -158,6 +158,12 @@ pub const SETTINGS: &[Setting] = &[
     switch("vsync", "DHD_VSYNC", SWITCH, "1", "0"),
     choice("aa", "DHD_AA", &[c("off", "Off"), c("fxaa", "FXAA"), c("smaa", "SMAA")], "off", "off"),
     choice("af", "DHD_AF", &[c("off", "Off"), c("2", "2x"), c("4", "4x"), c("8", "8x"), c("16", "16x")], "off", "off"),
+    // Windows native Direct3D 12. Ordinary AA stays saved for fallback (finding 295).
+    choice("dlss", "DHD_DLSS", &[c("off", "Off"), c("dlaa", "DLAA"), c("quality", "Quality"),
+                                 c("balanced", "Balanced"), c("performance", "Performance"),
+                                 c("ultra", "Ultra Performance")], "off", "off"),
+    switch("dlss_nr", "DHD_DLSS_NR", SWITCH, "0", "0"),
+    switch("dlss_fg", "DHD_DLSS_FG", SWITCH, "0", "0"),
     choice("reflex", "DHD_REFLEX", &[c("off", "Off"), c("on", "On"), c("boost", "On + Boost")], "off", "off"),
     switch("frame_warp", "DHD_FRAME_WARP", SWITCH, "0", "0"),
     choice("warp_reach", "DHD_WARP_REACH", &[c("0.5", "0.5 deg"), c("1", "1 deg"), c("1.5", "1.5 deg"), c("1.9", "1.9 deg")], "1", "1"),

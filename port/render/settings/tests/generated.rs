@@ -31,3 +31,22 @@ fn online_names_choices_and_defaults() {
     assert_eq!(setting.canonical("MEDIUM"), Some("medium"));
     assert_eq!(setting.canonical("broken"), None);
 }
+
+#[test]
+fn dlss_options_are_opt_in_and_use_the_renderer_spelling() {
+    for (key, env, choices) in [
+        ("dlss", "DHD_DLSS", &["off", "dlaa", "quality", "balanced", "performance", "ultra"][..]),
+        ("dlss_nr", "DHD_DLSS_NR", &["0", "1"][..]),
+        ("dlss_fg", "DHD_DLSS_FG", &["0", "1"][..]),
+    ] {
+        let setting = dhd_settings::find(key).unwrap();
+        assert_eq!(setting.env, env);
+        assert_eq!((setting.default, setting.builtin), (choices[0], choices[0]));
+        assert_eq!(setting.choices.iter().map(|c| c.value).collect::<Vec<_>>(), choices);
+        for &value in choices {
+            let ini = dhd_settings::edited(None, key, value).unwrap();
+            let game = dhd_settings::environment(Some(&ini), |_| false);
+            assert!(game.vars.iter().any(|(k, v)| k == env && v == value));
+        }
+    }
+}

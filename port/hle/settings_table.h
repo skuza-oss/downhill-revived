@@ -35,6 +35,9 @@ static const SettingChoice setting_choices_fps[] = {{"60", "60 fps"}, {"120", "1
 static const SettingChoice setting_choices_vsync[] = {{"0", "OFF"}, {"1", "ON"}};
 static const SettingChoice setting_choices_aa[] = {{"off", "Off"}, {"fxaa", "FXAA"}, {"smaa", "SMAA"}};
 static const SettingChoice setting_choices_af[] = {{"off", "Off"}, {"2", "2x"}, {"4", "4x"}, {"8", "8x"}, {"16", "16x"}};
+static const SettingChoice setting_choices_dlss[] = {{"off", "Off"}, {"dlaa", "DLAA"}, {"quality", "Quality"}, {"balanced", "Balanced"}, {"performance", "Performance"}, {"ultra", "Ultra Performance"}};
+static const SettingChoice setting_choices_dlss_nr[] = {{"0", "OFF"}, {"1", "ON"}};
+static const SettingChoice setting_choices_dlss_fg[] = {{"0", "OFF"}, {"1", "ON"}};
 static const SettingChoice setting_choices_reflex[] = {{"off", "Off"}, {"on", "On"}, {"boost", "On + Boost"}};
 static const SettingChoice setting_choices_frame_warp[] = {{"0", "OFF"}, {"1", "ON"}};
 static const SettingChoice setting_choices_warp_reach[] = {{"0.5", "0.5 deg"}, {"1", "1 deg"}, {"1.5", "1.5 deg"}, {"1.9", "1.9 deg"}};
@@ -87,6 +90,9 @@ static const SettingInfo setting_table[] = {
     {"vsync", "DHD_VSYNC", "0", setting_choices_vsync, 2},
     {"aa", "DHD_AA", "off", setting_choices_aa, 3},
     {"af", "DHD_AF", "off", setting_choices_af, 5},
+    {"dlss", "DHD_DLSS", "off", setting_choices_dlss, 6},
+    {"dlss_nr", "DHD_DLSS_NR", "0", setting_choices_dlss_nr, 2},
+    {"dlss_fg", "DHD_DLSS_FG", "0", setting_choices_dlss_fg, 2},
     {"reflex", "DHD_REFLEX", "off", setting_choices_reflex, 3},
     {"frame_warp", "DHD_FRAME_WARP", "0", setting_choices_frame_warp, 2},
     {"warp_reach", "DHD_WARP_REACH", "1", setting_choices_warp_reach, 4},

@@ -1,0 +1,65 @@
+# 295: DLSS settings and launcher downloads
+
+Status: in progress
+
+Branch `feat/graphics-controls` at 870c87c6, started 2026-12-16.
+
+## Goal and acceptance
+
+Offer DLSS Super Resolution, DLAA, DLSS 5 Neural Rendering and Frame Generation
+in the Windows launcher for the native Direct3D 12 renderer. Play and `--play`
+prepare the selected runtimes automatically. With DLSS off, Play skips the DLSS cache and
+does not contact its download hosts. A failed download must still start the game.
+
+Run `python port/tools/rustgs.py test -- -p dhd_settings`, the launcher tests
+(`node port/launcher/test_handoff.js`, `node port/launcher/test_launcher_ui.js`,
+`node port/launcher/test_controls.js` and the tests in the launcher's Rust crate), `python tools/check.py docs` and
+`python port/tools/build_launcher.py`. Check that all pass. Rendering and GPU
+support checks belong to the renderer findings.
+
+## Progress
+
+- [x] 2026-12-16: Add the settings, shared runtime pins, generated header and web corpus.
+- [x] 2026-12-16: Add Windows graphics controls, progress and failure messages in eight
+  languages, and automatic runtime downloads. Check the release launcher.
+
+## Decisions
+
+Keep the player's ordinary anti-aliasing choice for fallback. DLAA or Super Resolution
+replaces it while active. Enabling either additional feature selects DLAA if needed.
+Frame Generation also enables Reflex. Disabling Reflex clears Frame Generation,
+and disabling DLSS clears both dependent features. The Windows settings loader
+also applies the prerequisites to hand-edited files without writing them back.
+Explicit environment variables retain precedence. All three settings default to off.
+
+Play rechecks cached SHA-256 hashes before connecting. Download into a temporary
+file in the destination folder with a fixed size limit. Verify the download before
+opening a ZIP and verify every selected member before replacing any DLL. The
+launcher reports download failures in the footer and `launcher.log`, keeps the
+player's preferences and tries again on the next Play. A failure in either
+optional enhancement still allows the other to install when the base DLL is ready.
+
+The launcher's download list follows VODKA's runtime manifest. The SHA-256 pins live
+in `dhd_settings` for both the launcher and renderer. Store the
+[NVIDIA DLSS release](https://github.com/NVIDIA/DLSS/tree/9981c6350dc58c0ce21f024fd65e31e851c31689)
+and signed Neural Rendering libraries in the player's `dlss` folder. The six
+[Streamline 2.14.16](https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16)
+release libraries go in `dlss/streamline`. The
+[Streamline build manifest](https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/CMakeLists.txt)
+lists the common, Reflex and Frame Generation dependencies.
+
+## Surprises
+
+The Neural Rendering archive contains two files with the same base name. Only
+`OptiScaler/streamline/nvngx_dlssnr.dll` matches the NVIDIA-signed 310.9.16 pin.
+The top-level file and every other archive member are excluded.
+
+## Result
+
+The settings, launcher UI, handoff, controller and launcher Rust tests passed.
+The Windows release launcher passed the version and path checks. The opt-in test
+`cargo test --manifest-path port/launcher/src-tauri/Cargo.toml --locked dlss::tests::runtime_roundtrip -- --ignored --nocapture`
+downloaded all three packages into a temporary folder and verified the eight
+release DLLs. The second pass used the cache without a download. The ordinary
+tests use a small synthetic ZIP to check wrong hashes, oversized input and a
+duplicate base name in a different directory. No runtime is bundled with the launcher.

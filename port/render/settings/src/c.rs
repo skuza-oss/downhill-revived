@@ -45,6 +45,17 @@ pub unsafe extern "C" fn dhd_settings_load(
         Err(_) => true,
     };
     let env = crate::environment(ini.as_ref(), is_set);
+    #[cfg(windows)]
+    let env = {
+        let mut env = env;
+        // Hand-edited files and direct starts need the same prerequisites as launcher saves.
+        dlss_defaults(&mut env.vars, |name| {
+            let name = CString::new(name).ok()?;
+            // SAFETY: get takes a NUL-terminated name; copy its result before the next call.
+            unsafe { text(get(name.as_ptr())) }.map(str::to_owned)
+        });
+        env
+    };
     for (name, value) in &env.vars {
         if let (Ok(n), Ok(v)) = (CString::new(name.as_str()), CString::new(value.as_str())) {
             // SAFETY: both NUL-terminated, alive for the call.
@@ -60,6 +71,44 @@ pub unsafe extern "C" fn dhd_settings_load(
         }
     }
     ini.is_some() as c_int
+}
+
+/// Only adjust the values the game will use. Explicit environment overrides still win.
+#[cfg(windows)]
+fn dlss_defaults(vars: &mut [(String, String)], get: impl Fn(&str) -> Option<String>) {
+    let value = |key: &str| get(key).or_else(|| vars.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()));
+    if value("DHD_WGPU_BACKEND").as_deref() != Some("dx12") || value("DHD_RENDER").as_deref() != Some("native") {
+        return;
+    }
+    let fg = value("DHD_DLSS_FG").as_deref() == Some("1");
+    if !fg && value("DHD_DLSS_NR").as_deref() != Some("1") {
+        return;
+    }
+    for (key, v) in vars {
+        if key == "DHD_DLSS" && v == "off" {
+            *v = "dlaa".into();
+        }
+        if fg && key == "DHD_REFLEX" && v == "off" {
+            *v = "on".into();
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn dlss_prerequisites_preserve_explicit_modes_and_aa() {
+    let effective = |data: &[u8], key: &str| {
+        let mut env = crate::environment(Some(&crate::Ini::parse(data)), |_| false);
+        dlss_defaults(&mut env.vars, |_| None);
+        env.vars.into_iter().find(|(k, _)| k == key).unwrap().1
+    };
+    assert_eq!(effective(b"dlss_nr=1", "DHD_DLSS"), "dlaa");
+    assert_eq!(effective(b"dlss_nr=1", "DHD_REFLEX"), "off");
+    assert_eq!(effective(b"dlss_fg=1", "DHD_REFLEX"), "on");
+    assert_eq!(effective(b"dlss_fg=1\nreflex=boost", "DHD_REFLEX"), "boost");
+    assert_eq!(effective(b"dlss_fg=1\ndlss=quality", "DHD_DLSS"), "quality");
+    assert_eq!(effective(b"dlss_fg=1\naa=smaa", "DHD_AA"), "smaa");
+    assert_eq!(effective(b"dlss_fg=1\ngraphics_api=vulkan", "DHD_DLSS"), "off");
 }
 
 /// Saves `key = value` into dhd.ini at `path` (`save`: the other lines kept). 1 when saved.

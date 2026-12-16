@@ -39,6 +39,23 @@ pub mod table;
 /// Identical pin in the launcher and the renderer, including portable installs.
 pub const WARP_DLL: &str = "reflex/310.7/nvngx_latewarp.dll";
 pub const WARP_SHA256: &str = "4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2";
+
+/// The launcher installs only these release binaries. The renderer checks the same pins
+/// before loading them from the player's data folder (finding 295).
+pub const DLSS_DLL: &str = "nvngx_dlss.dll";
+pub const DLSS_SHA256: &str = "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e";
+pub const DLSS_NR_DLL: &str = "nvngx_dlssnr.dll";
+pub const DLSS_NR_SHA256: &str = "2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f";
+pub const STREAMLINE_DIR: &str = "dlss/streamline";
+pub const STREAMLINE_DLLS: &[(&str, &str)] = &[
+    ("sl.interposer.dll", "b1d7395aebd7b9722841d64dcf7433680020b6a8e421f851c16d5ba0c2182edf"),
+    ("sl.common.dll", "38eea3b4209afc455636ea372b5933d65fcc13becec6c84d101dcfc4d8648f75"),
+    ("sl.dlss_g.dll", "3ed9538df724993bea8a050195a6a78b9c8c8a566d5b05ade477aab3c390e90f"),
+    ("sl.reflex.dll", "443577e869352436ff7ec8f4d9c90418d3e95368436ce219261e0f4f07a38122"),
+    ("sl.pcl.dll", "5698c38e722318681f215c9fe68e45b9bedd51378acc699d8eee26e961e57770"),
+    ("nvngx_dlssg.dll", "8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7"),
+];
+
 #[cfg(target_arch = "wasm32")]
 mod web;
 
