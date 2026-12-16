@@ -124,9 +124,10 @@ fn environment_overrides_and_defaults() {
 fn touch_steering_choices() {
     let steer = dhd_settings::find("touch_steer").unwrap();
     let values: Vec<_> = steer.choices.iter().map(|c| (c.value, c.label)).collect();
-    assert_eq!(values, [("stick", "Stick"), ("tilt", "Tilt"), ("dpad", "D-pad")]);
+    assert_eq!(values, [("stick", "Stick"), ("tilt", "Tilt"), ("dpad", "D-pad"), ("both", "Stick + D-pad")]);
     assert_eq!((steer.default, steer.builtin), ("stick", "stick"));
     assert_eq!(steer.label("dpad"), Some("D-pad"));
+    assert_eq!(env_of("touch_steer = both\n", &[])["DHD_TOUCH_STEER"], "both");
     // an older dhd.ini (touch lines, none for the steering), an empty line, none at all
     let older = "touch_preset = thumb\ntouch_hand = left\nscale = 3\n";
     assert_eq!(env_of(older, &[])["DHD_TOUCH_STEER"], "stick");

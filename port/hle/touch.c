@@ -81,7 +81,7 @@ typedef struct { int anchor, shape; float px, py, w, h; } Place;  /* % of the re
 static const char *const control_names[TC_COUNT] = {
     "pedal", "hop", "brake", "slide", "square", "circle", "camera", "pause",
     "cross", "triangle", "csquare", "ccircle", "plusleft", "plusright", "l1", "l2", "l1l2", "r1", "r2", "r1r2", "l3", "r3",
-    "stick", "trick"
+    "stick", "trick", "dpad"
 };
 
 typedef struct {
@@ -194,7 +194,7 @@ const char *touch_control_name(int c) { return c >= 0 && c < TC_COUNT ? control_
 
 int touch_hideable(int c)
 {
-    return c >= 0 && c < TC_COUNT && c != TC_PAUSE && c != TC_STICK && c != TC_TRICK && c != TC_PLUS_LEFT && c != TC_PLUS_RIGHT;
+    return c >= 0 && c < TC_COUNT && c != TC_PAUSE && c != TC_STICK && c != TC_DPAD && c != TC_TRICK && c != TC_PLUS_LEFT && c != TC_PLUS_RIGHT;
 }
 
 /* Buttons shrink less than positions, so every gap stays at least 3 mm (87% at s = 89%). */
@@ -550,8 +550,11 @@ static float dpad_room(const Touch *t)
 {
     return t->screen.height - t->screen.strip_bottom - 1.0f - room_top(t);
 }
+/* D-pad alone keeps the original stick edit. The extra pad has its own position and size. */
+static int dpad_control(const Touch *t) { return t->set.dpad == TOUCH_DPAD_BOTH ? TC_DPAD : TC_STICK; }
 static float dpad_half(const Touch *t, const TouchEdit *e)
 {
+    if (t->set.dpad == TOUCH_DPAD_BOTH) return clampf(3.25f * t->bs, 2.5f, 4.0f) * e->size;
     float fit = (dpad_room(t) / 2 - GAP_MM) / 3;   /* the pad's half extent, 3 half + GAP_MM, is half the room */
     if (fit < DPAD_HALF_MIN_MM) fit = DPAD_HALF_MIN_MM;   /* never zero or less, whatever the screen */
     float half = DPAD_HALF_MM * t->bs;
@@ -749,7 +752,7 @@ static float picture_half(const Touch *t, int c)
 {
     const Ctl *k = &t->ctl[c];
     if (shoulder(c)) return fminf(k->hh * 0.72f, k->hw * 0.3f);   /* draw_shoulder's */
-    if (k->box || c == TC_STICK || c == TC_TRICK || c == TC_PLUS_LEFT || c == TC_PLUS_RIGHT) return 1e9f;
+    if (k->box || c == TC_STICK || c == TC_DPAD || c == TC_TRICK || c == TC_PLUS_LEFT || c == TC_PLUS_RIGHT) return 1e9f;
     int word = t->set.preset == TOUCH_THUMB_ZONES && (c == TC_PEDAL || c == TC_HOP || c == TC_BRAKE || c == TC_SLIDE);
     return k->r * (word ? 0.40f : 0.58f);
 }
@@ -814,7 +817,7 @@ static void lay_out(Touch *t, int hud_moved)
         else place_xy(t, &p, &x, &y);
         float side_x = mirror_x(t, x);   /* which half it belongs to (cutout_shift) */
         const TouchEdit *e = &st->edit[st->preset == TOUCH_CLASSIC][c];
-        int dpad = c == TC_STICK && st->dpad;
+        int dpad = c == TC_STICK && st->dpad == TOUCH_DPAD_ONLY;
         k->x0 = mirror_x(t, x) + (side_x < W / 2 ? shift_left : -shift_right), k->y0 = y;
         k->r0 = w / 2 * t->bs, k->hh0 = h / 2 * t->bs;
         if (c == TC_STICK) t->dpad_fit = 1.0f;
@@ -862,6 +865,32 @@ static void lay_out(Touch *t, int hud_moved)
     const TouchEdit *pe = st->edit[st->preset == TOUCH_CLASSIC];
     t->ctl[TC_PLUS_LEFT].hidden = pe[TC_CROSS].hidden || pe[TC_CSQUARE].hidden;
     t->ctl[TC_PLUS_RIGHT].hidden = pe[TC_CROSS].hidden || pe[TC_CCIRCLE].hidden;
+    /* Both (289): a small cross inward from the stick, beside L3 in Classic. On narrow
+       screens the Thumb zones cross moves up to clear the stick and stay out of the air
+       half. Use the original homes, so editing either control never moves the other. */
+    if (st->dpad == TOUCH_DPAD_BOTH) {
+        const Ctl *stick = &t->ctl[TC_STICK], *l3 = &t->ctl[TC_L3];
+        Ctl *k = &t->ctl[TC_DPAD];
+        const TouchEdit *e = &pe[TC_DPAD];
+        float span = dpad_extent(t, &(TouchEdit){0, 0, 1, 0});
+        float sx = mirror_x(t, stick->x0), x = sx + 15 + span, y = stick->y0;
+        if (st->preset == TOUCH_CLASSIC) {
+            x = fminf(W / 2, fmaxf(x, mirror_x(t, l3->x0) + l3->r0 + GAP_MM + span));
+            y = H - t->screen.strip_bottom - 1 - span - tablet_lift(t);
+            /* On a 16:9 phone the side arms fit above L3 and R3. */
+            if (x - span < mirror_x(t, l3->x0) + l3->r0 + 1)
+                y = fminf(y, l3->y0 - l3->r0 - (span - GAP_MM) / 3 - 1);
+        } else if (x + span > W / 2) {
+            x = W / 2 - span;
+            y = fmaxf(t->screen.strip_top + span, y - 15 - span);
+        }
+        k->on = 1;
+        k->r = k->hw = k->hh = dpad_extent(t, e);
+        k->r0 = k->hh0 = span;
+        k->x0 = mirror_x(t, x), k->y0 = y;
+        k->x = 2 * k->r >= W ? W / 2 : clampf(mirror_x(t, x + e->dx), k->r, W - k->r);
+        k->y = 2 * k->r >= H ? H / 2 : clampf(y + e->dy, k->r, H - k->r);
+    }
     /* the camera cutout (read at run time) is kept clear: a control still over it (an edited one,
        or any of a 0.8.0 layout) moves inward */
     const TouchScreen *sc = &t->screen;
@@ -886,7 +915,7 @@ static void lay_out(Touch *t, int hud_moved)
         if (x1 > W / 2 - GAP_MM) x1 = W / 2 - GAP_MM;
         for (int c = 0; c < TC_COUNT; c++) {
             const Ctl *k = &t->ctl[c];
-            if (!k->on || c == TC_STICK || c == TC_TRICK || c == TC_CAMERA || c == TC_PAUSE) continue;
+            if (!k->on || c == TC_STICK || c == TC_DPAD || c == TC_TRICK || c == TC_CAMERA || c == TC_PAUSE) continue;
             float edge = mirror_x(t, k->x0) - k->r0 * AREA_GROW - GAP_MM;
             if (edge < x1) x1 = edge;
         }
@@ -1641,10 +1670,10 @@ int touch_target(const Touch *t, int kind, int index, float *x, float *y)
     static const int counts[7] = {PAUSE_ROWS, 2, PANEL_BUTTONS, EDIT_BUTTONS, CODE_BUTTONS, 1, DPAD_ARMS};
     if (kind < 0 || kind > 6 || index < 0 || index >= counts[kind]) return 0;
     if (kind == TOUCH_TARGET_DPAD) {
-        if (!t->set.dpad || !t->ctl[TC_STICK].on) return 0;
-        float off = dpad_off(t, &t->set.edit[t->set.preset == TOUCH_CLASSIC][TC_STICK]);
-        *x = t->ctl[TC_STICK].x + (index == DPAD_LEFT ? -off : index == DPAD_RIGHT ? off : 0);
-        *y = t->ctl[TC_STICK].y + (index == DPAD_UP ? -off : index == DPAD_DOWN ? off : 0);
+        if (!t->set.dpad || !t->ctl[dpad_control(t)].on) return 0;
+        float off = dpad_off(t, &t->set.edit[t->set.preset == TOUCH_CLASSIC][dpad_control(t)]);
+        *x = t->ctl[dpad_control(t)].x + (index == DPAD_LEFT ? -off : index == DPAD_RIGHT ? off : 0);
+        *y = t->ctl[dpad_control(t)].y + (index == DPAD_UP ? -off : index == DPAD_DOWN ? off : 0);
         return 1;
     }
     Box b = kind == TOUCH_TARGET_PAUSE ? pause_row_box(t, index) : kind == TOUCH_TARGET_CONFIRM ? confirm_box(t, index)
@@ -1861,11 +1890,11 @@ static int control_fits(const Touch *t, int c)
    point and its four arms on the screen, out of the gesture strips and under no other control.
    `skip`: a control left out (-1 none). */
 enum { STEER_FREE_MM = 10, STEER_GRID = 512 };
-static int taken_by(const Touch *t, float x, float y, int skip)
+static int taken_by(const Touch *t, float x, float y, int skip, int checking_pad)
 {
     for (int c = 0; c < TC_COUNT; c++) {
         const Ctl *k = &t->ctl[c];
-        if (c == skip || c == TC_STICK || c == TC_TRICK || !k->on || k->hidden) continue;
+        if (c == skip || (checking_pad && c == TC_DPAD) || c == TC_STICK || c == TC_TRICK || !k->on || k->hidden) continue;
         if (c == TC_PLUS_LEFT || c == TC_PLUS_RIGHT) {   /* classic_face_at's 3.5 mm */
             if (dist(x, y, k->x, k->y) <= 3.5f) return 1;
             continue;
@@ -1878,15 +1907,17 @@ static int taken_by(const Touch *t, float x, float y, int skip)
 static int steering_ok_without(const Touch *t, int skip)
 {
     const TouchScreen *sc = &t->screen;
-    if (t->set.dpad) {
-        const Ctl *k = &t->ctl[TC_STICK];
-        const TouchEdit *e = &t->set.edit[t->set.preset == TOUCH_CLASSIC][TC_STICK];
+    if (t->set.dpad && skip != TC_DPAD) {
+        const Ctl *k = &t->ctl[dpad_control(t)];
+        const TouchEdit *e = &t->set.edit[t->set.preset == TOUCH_CLASSIC][dpad_control(t)];
         float off = dpad_off(t, e);
         for (int a = -1; a < DPAD_ARMS; a++) {
             float x = k->x + (a == DPAD_LEFT ? -off : a == DPAD_RIGHT ? off : 0), y = k->y + (a == DPAD_UP ? -off : a == DPAD_DOWN ? off : 0);
-            if (x < 0 || x > sc->width || y < 0 || y > sc->height || in_strip(t, x, y) || taken_by(t, x, y, skip)) return 0;
+            if (x < 0 || x > sc->width || y < 0 || y > sc->height || in_strip(t, x, y) || taken_by(t, x, y, skip, 1)) return 0;
         }
-        return 1;
+        if (t->set.dpad == TOUCH_DPAD_ONLY) return 1;
+        const Ctl *stick = &t->ctl[TC_STICK];
+        if (skip != TC_STICK && dist(stick->x, stick->y, k->x, k->y) <= k->r * AREA_GROW + 4) return 0;
     }
     float x0 = fmaxf(t->steer_x0, 0), x1 = fminf(t->steer_x1, sc->width);
     float y0 = fmaxf(t->steer_y0, 0), y1 = fminf(t->steer_y1, sc->height);
@@ -1902,7 +1933,7 @@ static int steering_ok_without(const Touch *t, int skip)
         int across = 0;
         for (int i = 0; i < nx; i++) {
             float x = x0 + i + 0.5f, y = y0 + j + 0.5f;
-            run[i] = in_strip(t, x, y) || taken_by(t, x, y, skip) ? 0 : (unsigned short)(run[i] + 1);
+            run[i] = in_strip(t, x, y) || taken_by(t, x, y, skip, 0) ? 0 : (unsigned short)(run[i] + 1);
             across = run[i] >= STEER_FREE_MM ? across + 1 : 0;
             if (across >= STEER_FREE_MM) return 1;
         }
@@ -1965,7 +1996,7 @@ static float size_set(Touch *t, int c, float want)
 static void size_step(Touch *t, int dir)
 {
     if (t->edit_hiding) return;
-    if (t->edit_selected < 0 || (t->edit_selected == TC_STICK && !t->set.dpad)) return;   /* the stick's home has no size */
+    if (t->edit_selected < 0 || (t->edit_selected == TC_STICK && t->set.dpad != TOUCH_DPAD_ONLY)) return;   /* the stick's home has no size */
     float now_size = edit_of(t, t->edit_selected)->size;
     float probe = dir > 0 ? now_size + 0.001f : now_size - 0.001f;
     float step = probe < 1 ? 0.05f : probe < 2 ? 0.10f : 0.25f;
@@ -2277,8 +2308,8 @@ static void stick_begins(Touch *t, Finger *f)
    degrees more than the others, so a thumb on a band's edge doesn't flap. */
 static uint16_t dpad_read(const Touch *t, float x, float y, uint16_t held)
 {
-    const Ctl *k = &t->ctl[TC_STICK];
-    const TouchEdit *e = &t->set.edit[t->set.preset == TOUCH_CLASSIC][TC_STICK];
+    const Ctl *k = &t->ctl[dpad_control(t)];
+    const TouchEdit *e = &t->set.edit[t->set.preset == TOUCH_CLASSIC][dpad_control(t)];
     float dead = DPAD_DEAD * (dpad_off(t, e) - dpad_half(t, e));
     float dx = x - k->x, dy = y - k->y;
     if (hypotf(dx, dy) < (held ? dead * 0.8f : dead)) return 0;
@@ -2336,15 +2367,15 @@ static int steer_begins(Touch *t, Finger *f)
 {
     float x = f->x0, y = f->y0;
     if (in_strip(t, x, y)) return 0;
-    if (t->set.dpad) {
-        const Ctl *k = &t->ctl[TC_STICK];
-        if (t->dpad_finger >= 0 || dist(x, y, k->x, k->y) > k->r * AREA_GROW) return 0;
+    if (t->set.dpad && hit(t, dpad_control(t), x, y, AREA_GROW) < 1e8f) {
+        if (t->dpad_finger >= 0) return 0;
         f->job = JOB_DPAD;
         t->dpad_finger = (int)(f - t->f);
         t->dpad_buttons = 0;
         dpad_set(t, f);
         return 1;
     }
+    if (t->set.dpad == TOUCH_DPAD_ONLY) return 0;
     if (!in_rect(x, y, t->steer_x0, t->steer_y0, t->steer_x1, t->steer_y1) || t->stick_finger >= 0) return 0;
     stick_begins(t, f);
     return 1;
@@ -2378,7 +2409,9 @@ static void route_thumb(Touch *t, Finger *f)
         return;
     }
     int in_air_area = x >= t->air_x0 && x <= t->air_x1 && !in_strip(t, x, y);
+    /* A D-pad moved across the middle in Edit Layout keeps its own buttons in the air. */
     if (t->game.air && in_air_area) {
+        if (t->set.dpad == TOUCH_DPAD_BOTH && steer_begins(t, f)) return;
         if (t->air_layout) {
             if (t->trick.on) { f->job = JOB_IGNORED; return; }   /* a second air-area touch is ignored */
             trick_open(t, f);
@@ -3248,7 +3281,7 @@ const TouchSettings *touch_settings(const Touch *t) { return &t->set; }
 /* The editor's names of the controls (its readout and the steering rescue's line). */
 static const char *const CONTROL_NAMES[TC_COUNT] = {
     "PEDAL", "HOP", "BRAKE", "SLIDE", "SQUARE", "CIRCLE", "CAMERA", "PAUSE", "CROSS", "TRIANGLE", "SQUARE", "CIRCLE",
-    "+", "+", "L1", "L2", "L1+L2", "R1", "R2", "R1+R2", "L3", "R3", "STICK", "TRICK STICK"};
+    "+", "+", "L1", "L2", "L1+L2", "R1", "R2", "R1+R2", "L3", "R3", "STICK", "TRICK STICK", "D-PAD"};
 
 /* A loaded layout (dhd.ini by a build before this check, edited by hand, or made on another
    screen) whose edited controls leave no room to steer (steering_ok): it is not thrown away. As few
@@ -3488,8 +3521,8 @@ static void draw_dpad(const Touch *t, Draw *d)
 {
     static const float wedge_mid[DPAD_ARMS] = {-PI_F / 2, PI_F / 2, 0, PI_F};   /* the wedge opens away from the point */
     static const float toward_x[DPAD_ARMS] = {0, 0, -1, 1}, toward_y[DPAD_ARMS] = {-1, 1, 0, 0};
-    const Ctl *k = &t->ctl[TC_STICK];
-    const TouchEdit *e = &t->set.edit[t->set.preset == TOUCH_CLASSIC][TC_STICK];
+    const Ctl *k = &t->ctl[dpad_control(t)];
+    const TouchEdit *e = &t->set.edit[t->set.preset == TOUCH_CLASSIC][dpad_control(t)];
     float half = dpad_half(t, e), off = dpad_off(t, e), len = half * 0.95f;
     put(d, TS_RING, k->x, k->y, DPAD_DEAD * (off - half), 0.3f, 0, 0, 0, rgba(255, 255, 255, 0.35f * d->alpha));
     for (int a = 0; a < DPAD_ARMS; a++) {
@@ -3503,7 +3536,8 @@ static void draw_dpad(const Touch *t, Draw *d)
 
 static void draw_stick(const Touch *t, Draw *d)
 {
-    if (t->set.dpad) { draw_dpad(t, d); return; }
+    if (t->set.dpad) draw_dpad(t, d);
+    if (t->set.dpad == TOUCH_DPAD_ONLY) return;
     float range = (float)(t->set.stick_range > 0 ? t->set.stick_range : 12);
     float ring = fmaxf(range, t->ctl[TC_STICK].r * 0.8f);
     uint32_t line = rgba(255, 255, 255, 0.5f * d->alpha), knob = rgba(255, 255, 255, 0.3f * d->alpha);
@@ -3802,10 +3836,10 @@ static void draw_editor(const Touch *t, Draw *d)
         const Ctl *k = &t->ctl[t->edit_selected];
         char info[64];
         float size = (k->box ? fmaxf(k->hw, k->hh) : k->r) * 2;
-        const char *name = t->set.dpad && t->edit_selected == TC_STICK ? "D-PAD" : readout[t->edit_selected];
+        const char *name = t->set.dpad == TOUCH_DPAD_ONLY && t->edit_selected == TC_STICK ? "D-PAD" : readout[t->edit_selected];
         if (t->set.preset == TOUCH_CLASSIC && t->edit_selected == TC_CAMERA) name = "SELECT";
         if (t->set.preset == TOUCH_CLASSIC && t->edit_selected == TC_PAUSE) name = "START";
-        if (t->edit_selected == TC_STICK && !t->set.dpad)   /* the stick's home: a place, no size */
+        if (t->edit_selected == TC_STICK && t->set.dpad != TOUCH_DPAD_ONLY)   /* the stick's home: a place, no size */
             snprintf(info, sizeof info, "%s", name);
         else
             snprintf(info, sizeof info, "%s %.0f MM %.0f%%", name, size, edit_of((Touch *)t, t->edit_selected)->size * 100);

@@ -1904,6 +1904,83 @@ static void test_dpad_layout(void)
 }
 
 /* The directions by where a thumb is: an arm, between two arms, the rest point, a slide. */
+/* The arms must leave the stick, shoulders and both face clusters clear. */
+static void check_dual_clear(int preset, unsigned sc, unsigned size)
+{
+    float x, y, radius;
+    CHECK(touch_control(t, TC_DPAD, &x, &y, &radius));
+    for (int a = 0; a < 4; a++) {
+        float ax, ay;
+        arm_at(a, &ax, &ay);
+        float half = radius - hypotf(ax - x, ay - y);
+        for (int c = 0; c < TC_COUNT; c++) {
+            float bx, by, bw, bh;
+            if (c == TC_DPAD || c == TC_TRICK || !touch_control(t, c, &bx, &by, NULL)) continue;
+            touch_control_size(t, c, &bw, &bh);
+            float gap = (c == TC_STICK ? hypotf(fmaxf(fabsf(ax - bx) - half, 0), fmaxf(fabsf(ay - by) - half, 0)) - 12 :
+                         box_gap(ax, ay, half, half, bx, by, bw, bh));
+            if (gap < -0.01f) fprintf(stderr, "dual overlap: preset %d screen %u size %u arm %d near %s gap %.2f\n",
+                                    preset, sc, size, a, touch_control_name(c), gap);
+            CHECK(gap >= -0.01f);
+        }
+    }
+}
+
+/* Two fingers, the real directional buttons (including repeated LEFT for a code), and
+   an independent stick on the other finger. Test the places the player actually sees. */
+static void test_stick_and_dpad(void)
+{
+    static const TouchScreen screens[] = {
+        {154.5f, 69.5f, 2, 5.2f, 2, 2}, {104, 58.5f}, {132, 62}, {210, 140}, {165, 74},
+        {123.5f, 69.5f}, {110, 62}, {118, 66, 2, 2, 2, 2}, {155, 70, 0, 0, 0, 0, 0, 24, 5, 42}};
+    static const int sizes[] = {70, 0, 105};
+    static const int arms[] = {ARM_DOWN, ARM_LEFT, ARM_LEFT, ARM_RIGHT, ARM_UP};
+    static const uint16_t bits[] = {PAD_DOWN, PAD_LEFT, PAD_LEFT, PAD_RIGHT, PAD_UP};
+    for (int preset = 0; preset < 2; preset++)
+        for (int left = 0; left < 2; left++)
+            for (unsigned sc = 0; sc < sizeof screens / sizeof *screens; sc++)
+                for (unsigned size = 0; size < sizeof sizes / sizeof *sizes; size++) {
+                    start(preset, TOUCH_ATTACK_FLICK);
+                    TouchSettings s = *touch_settings(t);
+                    s.dpad = TOUCH_DPAD_BOTH;
+                    s.left_handed = left;
+                    s.stick_fixed = (sc + size) % 2;
+                    s.size = sizes[size];
+                    touch_configure(t, &s, &screens[sc]);
+                    field();
+                    float x, y, ax, ay;
+                    check_dual_clear(preset, sc, size);
+                    at(TC_STICK, &x, &y);
+                    touch_down(t, 1, x, y, now);
+                    touch_move(t, 1, x + 8, y, now + 5);
+                    field();
+                    if (stick_x() <= 150) fprintf(stderr, "dual stick: %d left %d screen %u size %u\n", preset, left, sc, size);
+                    CHECK(stick_x() > 150);
+                    for (int a = 0; a < 5; a++) {
+                        arm_at(arms[a], &ax, &ay);
+                        touch_down(t, 2, ax, ay, now);
+                        field();
+                        if (buttons() != bits[a]) fprintf(stderr, "dual pad: preset %d left %d screen %u size %u arm %d at %.2f %.2f got %x\n",
+                                                         preset, left, sc, size, arms[a], ax, ay, buttons());
+                        CHECK(buttons() == bits[a] && stick_x() > 150);
+                        touch_up(t, 2, ax, ay, now);
+                        fields(3);
+                        CHECK(pad_dirs() == 0 && stick_x() > 150);
+                    }
+                    game.air = 1;
+                    fields(12);
+                    touch_down(t, 2, ax, ay, now);
+                    field();
+                    touch_up(t, 1, x + 8, y, now);
+                    field();
+                    CHECK(pad_dirs() == PAD_UP && stick_x() == 128);
+                    s.dpad = TOUCH_NO_DPAD;
+                    touch_configure(t, &s, NULL);
+                    field();
+                    CHECK(!buttons() && !touch_target(t, TOUCH_TARGET_DPAD, 0, &ax, &ay));
+                }
+}
+
 static void test_dpad_press(void)
 {
     for (int preset = 0; preset < 2; preset++)
@@ -2211,6 +2288,26 @@ static void drag(int c, float mx, float my)
     slide(41, x, y, x + mx, y + my, 300);
     touch_up(t, 41, x + mx, y + my, now);
     field();
+}
+
+static void test_dual_editor(void)
+{
+    for (int preset = 0; preset < 2; preset++) {
+        start(preset, TOUCH_ATTACK_FLICK);
+        TouchSettings s = *touch_settings(t);
+        s.dpad = TOUCH_DPAD_BOTH;
+        touch_configure(t, &s, NULL);
+        touch_open_editor(t);
+        field();
+        drag(TC_DPAD, 4, 0);
+        editor_tap(E_MINUS);
+        char text[1024];
+        touch_layout_format(touch_settings(t), text, sizeof text);
+        touch_layout_parse(&s, text);
+        CHECK(fabsf(s.edit[preset][TC_DPAD].dx - 4) < 0.1f);
+        CHECK(fabsf(s.edit[preset][TC_DPAD].size - 0.95f) < 0.01f);
+        CHECK(s.edit[preset][TC_STICK].dx == 0 && s.edit[preset][TC_STICK].size == 1);
+    }
 }
 
 /* Every two drawn controls of the ground layout apart (gap >= min), each wholly on the screen. */
@@ -3728,6 +3825,8 @@ static void test_editor_alone_hide(void)
 int main(void)
 {
     test_dpad_layout();
+    test_stick_and_dpad();
+    test_dual_editor();
     test_dpad_press();
     test_dpad_rules();
     test_dpad_shapes();

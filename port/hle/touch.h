@@ -42,6 +42,7 @@ enum {
     TC_L3, TC_R3,
     TC_STICK,                                                       /* the steering stick's home */
     TC_TRICK,                                                       /* the trick stick's faint spot */
+    TC_DPAD,                                                        /* extra digital pad beside the stick (289) */
     TC_COUNT
 };
 
@@ -61,12 +62,14 @@ typedef struct {
 #define TOUCH_TABLET_MM 90.0f
 #define TOUCH_TABLET_SCALE 1.25f
 
+enum { TOUCH_NO_DPAD, TOUCH_DPAD_ONLY, TOUCH_DPAD_BOTH };
+
 /* The player's settings (dhd.ini touch_*, the TOUCH CONTROLS pages). */
 typedef struct {
     int preset;           /* TOUCH_THUMB_ZONES / TOUCH_CLASSIC */
     int left_handed;      /* Hand: Left mirrors both presets and the HUD */
     int tilt;             /* Steer with: 0 stick, 1 tilt */
-    int dpad;             /* Steer with: the four-button D-pad (finding 214; tilt is 0 then) */
+    int dpad;             /* TOUCH_NO_DPAD, TOUCH_DPAD_ONLY (214) or TOUCH_DPAD_BOTH (289) */
     int size;             /* percent; 0: the height rule's own (100% capped) */
     int opacity;          /* percent */
     int stick_fixed;      /* Stick: 0 floating, 1 fixed */
@@ -176,7 +179,7 @@ void touch_open_editor(Touch *t);              /* TOUCH CONTROLS > Edit layout *
 void touch_open_editor_alone(Touch *t);
 int touch_editor_open(const Touch *t);
 int touch_tablet(const Touch *t);              /* laid out with the tablet defaults */
-/* A control the layout editor's HIDE may hide: every one but Pause and the steering stick (the player
+/* A control the layout editor's HIDE may hide: every one but Pause and steering controls (the player
    would be locked out) and the pieces that go with another (the trick stick's spot, Classic's +
    spots: they hide with ✕ and their own face button). */
 int touch_hideable(int control);

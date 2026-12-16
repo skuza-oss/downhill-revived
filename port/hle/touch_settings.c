@@ -3,14 +3,14 @@
    own popup style (menu_page.c). Each change is saved to dhd.ini at once (touch_* keys) and the
    host's touch controls follow it (TOUCH_COMMAND_SETTINGS); Edit Layout opens the overlay's editor
    over the page, Show Hints Again and Set Tilt Centre are commands too (touch_field.c).
-   Page 1: Layout, Hand, Steer With (Stick, Tilt or D-pad; finding 214), Size, Opacity, Button
+   Page 1: Layout, Hand, Steer With (Stick, Tilt, D-pad or Stick + D-pad, 214/289), Size, Opacity, Button
            Style (Actions or Symbols; finding 229); Edit Layout, More, Back.
-   Page 2: Stick, Stick Range (both dimmed with the D-pad), Trick Stick, Trick Labels, Attacks (the
+   Page 2: Stick, Stick Range (both dimmed with the D-pad alone), Trick Stick, Trick Labels, Attacks (the
            last three dimmed under Classic pad); Prev, More, Back.
    Page 3: Vibration, With A Controller, Show Hints Again, Tilt Strength and Set Tilt Centre (alive
            with tilt steering); Prev, Back.
    Left / right (and the mouse's or a tap's arrows) change a value; Cross steps it forward.
-   Without a tilt sensor (the host's DHD_TOUCH_TILT_SENSOR=0) Steer With stays on Stick and its
+   Without a tilt sensor (the host's DHD_TOUCH_TILT_SENSOR=0) Steer With skips Tilt and its
    hint says so. */
 #include "hle.h"
 #include "../runtime/portable.h"
@@ -23,7 +23,7 @@
 #include "settings_table.h"
 
 enum { VALUES = 6, PAGES = 3 };
-enum { DIM_NEVER, DIM_CLASSIC, DIM_NO_TILT, DIM_DPAD };   /* DIM_DPAD: the stick's rows, while the D-pad steers */
+enum { DIM_NEVER, DIM_CLASSIC, DIM_NO_TILT, DIM_DPAD };   /* DIM_DPAD: the stick's rows, while only the D-pad steers */
 enum { ACT_NONE, ACT_EDIT, ACT_MORE, ACT_PREV, ACT_BACK, ACT_HINTS, ACT_TILT_CENTRE };
 
 typedef struct { const char *label, *key; int dim, action; } Line;   /* key NULL: a button (action); label NULL: none */
@@ -129,6 +129,8 @@ void touch_settings_update(MenuPage *p, int page, int cursor)
         const Line *l = &lines[0][0] + row_line[cursor];
         if (l->dim == DIM_CLASSIC && dimmed(l)) p->hint = "Thumb zones only";
         else if (l->dim == DIM_DPAD && dimmed(l)) p->hint = "Not with the D-pad";
+        else if (l->key && !strcmp(l->key, "touch_stick_range")) p->hint = "Shorter range makes the stick more sensitive";
+        else if (l->key && !strcmp(l->key, "touch_opacity")) p->hint = "Lower values make buttons more transparent";
         else if (l->dim == DIM_NO_TILT && dimmed(l)) p->hint = no_tilt_sensor() ? "No tilt sensor on this device" : "With Steer With: Tilt";
         else if (l->key && !strcmp(l->key, "touch_steer") && no_tilt_sensor()) p->hint = "No tilt sensor on this device";
     }

@@ -286,6 +286,11 @@ function capsRows() {
     TABS.find(([k]) => k === 'touch')[1].find((r) => r.key === 'touch_stick').when()`, page);
   assert.strictEqual(alive('stick'), true);
   assert.strictEqual(alive('tilt'), true);
+  assert.strictEqual(alive('both'), true);
+  assert.ok(touch.includes('touch_stick_range') && touch.includes('touch_opacity'));
+  for (const steer of ['both', 'stick', 'tilt', 'dpad'])
+    assert.strictEqual(vm.runInContext(`state.settings = { touch_steer: '${steer}' };
+      TABS.find(([k]) => k === 'touch')[1].find((r) => r.key === 'touch_stick_range').when()`, page), steer !== 'dpad');
   assert.strictEqual(alive('dpad'), false, 'dimmed while the D-pad steers');
   // a dimmed segmented row's buttons are disabled and save nothing, even when one is activated
   // (a focused option the redraw put the focus back on); alive, they save
