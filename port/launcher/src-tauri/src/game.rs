@@ -243,7 +243,7 @@ fn app_data() -> Option<PathBuf> {
 /// RecompLauncher's data folder for the game (RECOMPLAUNCHER_DATA), on Linux and macOS; an absolute
 /// path only.
 fn recomplauncher_data() -> Option<PathBuf> {
-    if !cfg!(any(target_os = "linux", target_os = "macos")) {
+    if !cfg!(any(target_os = "linux", target_os = "macos")) || !updated_by_recomplauncher() {
         return None;
     }
     std::env::var_os("RECOMPLAUNCHER_DATA").map(PathBuf::from).filter(|p| p.is_absolute())

@@ -207,6 +207,12 @@ Known gaps
 - Online races have been tested with two games (PC and Mac) and up to nine scripted players,
   not yet with ten people on ten PCs.
 
+RecompLauncher on Linux and macOS
+RecompLauncher handles updates and supplies the data folder. If you played the Linux beta,
+copy your old saves from usr/bin/saves in the unpacked game or from
+~/.local/share/downhill-revived/saves to the saves folder in recompdata before uninstalling.
+Keep a backup and select your disc in RecompLauncher again.
+
 Source code, building and bug reports: see the project's repository.
 Licence: GPL-3.0-or-later (LICENSE.txt). Third-party notices: THIRD-PARTY-NOTICES.txt.
 The original game, its data, names and trademarks belong to their owners.
