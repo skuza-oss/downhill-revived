@@ -288,24 +288,28 @@ async fn play(handle: AppHandle, app: State<'_, App>) -> Result<Vec<&'static str
     #[cfg(not(windows))]
     let unavailable = Vec::new();
     #[cfg(windows)]
-    let unavailable = {
+    let (unavailable, nr_run) = {
         let place = app.place.clone();
         let h = handle.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            let mut missing = dlss::prepare(&place, |feature, done, total| {
+            let (mut missing, nr_run) = dlss::prepare(&place, |feature, done, total| {
                 let _ = h.emit("dlss-progress", (feature, Progress { done, total }));
             });
             if !reflex::prepare(&place) {
                 missing.push("row.warp");
             }
-            missing
+            (missing, nr_run)
         }).await.map_err(|e| e.to_string())?
     };
     let mut slot = app.game.lock().unwrap();
     if slot.is_some() {
         return Ok(unavailable);
     }
-    let child = app.place.start().map_err(|e| format!("can't start {}: {e}", game::GAME_EXE))?;
+    #[cfg(windows)]
+    let child = dlss::Run::start(nr_run.as_ref(), &app.place);
+    #[cfg(not(windows))]
+    let child = app.place.start();
+    let child = child.map_err(|e| format!("can't start {}: {e}", game::GAME_EXE))?;
     *slot = Some(child);
     app.starting.store(true, Ordering::Relaxed);
     let h = handle.clone();
@@ -324,6 +328,8 @@ async fn play(handle: AppHandle, app: State<'_, App>) -> Result<Vec<&'static str
         };
         *slot = None;
         drop(slot);
+        #[cfg(windows)]
+        drop(nr_run);
         app.starting.store(false, Ordering::Relaxed);
         add_played(&app.place, &mut since);
         let code = status.and_then(game::exit_code);
@@ -452,11 +458,16 @@ fn play_at_once(place: game::Place) -> Option<game::Place> {
         return Some(place);
     }
     #[cfg(windows)]
-    {
-        dlss::prepare(&place, |_, _, _| {});
+    let nr_run = {
+        let (_, run) = dlss::prepare(&place, |_, _, _| {});
         reflex::prepare(&place);
-    }
-    let Ok(mut child) = place.start() else { return Some(place) };
+        run
+    };
+    #[cfg(windows)]
+    let child = dlss::Run::start(nr_run.as_ref(), &place);
+    #[cfg(not(windows))]
+    let child = place.start();
+    let Ok(mut child) = child else { return Some(place) };
     // started by RecompLauncher: no check and no install, whatever auto_update says
     let auto = if game::updated_by_recomplauncher() { "off".to_string() } else { effective(&place, "auto_update") };
     let check = (auto != "off").then(|| {

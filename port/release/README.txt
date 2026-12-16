@@ -152,7 +152,14 @@ systems.
 Frame Generation uses NVIDIA Streamline on supported RTX 40 and newer cards. On GeForce
 RTX 20 and 30 cards, enabling it also downloads the experimental community runtime
 dlssg_for_sm86 (146 MB). The launcher keeps its files in the game's data folder. Support
-depends on the card and driver. The community runtime does not enable Neural Rendering.
+depends on the card and driver.
+
+On GeForce RTX 20, 30 and 40 series cards, Neural Rendering uses the experimental
+DLSS Unlocked community mod with OptiScaler and a modified, unsigned model. Play
+downloads about 745 MB on first use and starts a private copy of the game. The first
+race may pause while the model loads. Turn Neural Rendering off and restart to run
+the ordinary game again. Other cards use the signed NVIDIA model when supported.
+For community NR messages, see dlss-nr/NR-v0.10.11/OptiScaler.log in the data folder.
 
 Each feature needs a compatible NVIDIA GPU and driver. On first use, press Play while online
 so the launcher can download and verify the required files. If a feature is unsupported

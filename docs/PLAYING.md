@@ -523,18 +523,26 @@ and driver. Support for one feature does not guarantee support for the others.
   picture from a smaller image. Quality, Balanced, Performance and Ultra Performance use
   progressively lower input resolutions.
 - **DLSS 5 Neural Rendering** is a separate experimental effect that can change the look
-  of the scene. Leave it off to use DLAA or Super Resolution alone.
+  of the scene. On GeForce RTX 20, 30 and 40 series cards, the launcher uses the
+  **DLSS Unlocked** community mod with OptiScaler and a modified, unsigned NR model.
+  The first download is about 745 MB. The mod runs beside a private game copy and
+  can pause briefly when the model first loads. Turn Neural Rendering off and
+  restart to return to the ordinary game. Other cards use the signed NVIDIA model
+  when supported.
 - **Frame Generation** adds an intermediate picture between rendered frames without
   changing how often the game updates. It requires Reflex, a supported GPU and
   hardware-accelerated GPU scheduling in Windows. While Frame Generation runs,
   the game pauses **Frame Warp** to keep the camera aligned. If Frame Generation
-  cannot start, Frame Warp can still run when selected and supported.
+  cannot start, Frame Warp can still run when selected and supported. On RTX 20
+  and 30 series cards, Frame Generation uses a separate community download,
+  **dlssg_for_sm86** (146 MB).
 
 If DLSS is off, choosing Neural Rendering or Frame Generation in the launcher selects DLAA.
 Press **Play** with an internet connection the first time you use a feature. The launcher
-downloads the required NVIDIA files separately and checks their SHA-256 hashes. If a file
+downloads the selected runtimes separately and checks their SHA-256 hashes. If a file
 is missing, fails verification or the driver cannot run a feature, the game skips that
-feature. Check `dhd.log` for details. To return to your usual anti-aliasing, turn off both
+feature. Check `dhd.log` for game messages and `dlss-nr/NR-v0.10.11/OptiScaler.log`
+in the data folder for community NR messages. To use ordinary anti-aliasing, turn off both
 extra features, set DLSS to Off and restart the game.
 
 On Windows with a GeForce card, use Direct3D 12 and the native renderer. In the launcher's

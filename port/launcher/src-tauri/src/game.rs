@@ -141,7 +141,11 @@ impl Place {
     }
 
     pub fn start(&self) -> std::io::Result<Child> {
-        let mut cmd = Command::new(self.exe());
+        self.command(&self.exe()).spawn()
+    }
+
+    pub fn command(&self, exe: &Path) -> Command {
+        let mut cmd = Command::new(exe);
         cmd.current_dir(&self.data)
             .env("DHD_LAUNCHER", "1")
             .env("DHD_SETTINGS", self.settings())
@@ -149,7 +153,7 @@ impl Place {
         if std::env::var_os("DHD_MEMCARD_DIR").is_none() {
             cmd.env("DHD_MEMCARD_DIR", self.data.join("saves"));
         }
-        cmd.spawn()
+        cmd
     }
 }
 

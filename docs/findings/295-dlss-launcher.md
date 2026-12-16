@@ -22,6 +22,8 @@ support checks belong to the renderer findings.
 - [x] 2026-12-16: Add the settings, shared runtime pins, generated header and web corpus.
 - [x] 2026-12-16: Add Windows graphics controls, progress and failure messages in eight
   languages, and automatic runtime downloads. Check the release launcher.
+- [x] 2026-12-16: Separate the community NR package from the normal executable
+  and keep Frame Generation under the game's control.
 
 ## Decisions
 
@@ -56,15 +58,31 @@ actual adapter before selecting a provider. On a matching machine, install the
 alongside Streamline. The 145,644,848-byte archive and four FG binaries plus
 third-party notices use the pins in VODKA's runtime manifest. The launcher stores
 the entry library as `dlss/sm86/dlssg_sm86.dll` for explicit loading. It installs
-neither an application-directory proxy nor the SR and RR replacements. The release
+neither an application-directory proxy nor the SR and RR replacements for FG alone. The release
 notices reproduce the MIT license for the project's C++ source and distinguish
 the binary kernel pack and original NVIDIA runtime.
 
 ## Surprises
 
-The Neural Rendering archive contains two files with the same base name. Only
+The [NR-v0.10.11 archive](https://github.com/ShyVortex/dlss-unlocked/releases/tag/NR-v0.10.11)
+contains two files with the same base name. Only
 `OptiScaler/streamline/nvngx_dlssnr.dll` matches the NVIDIA-signed 310.9.16 pin.
-The top-level file and every other archive member are excluded.
+For the signed path, extract only that file. The top-level DLL is the unsigned
+community model and needs the accompanying OptiScaler package (finding 293).
+
+On a matching RTX 20, 30 or 40 series system, the launcher stages a private
+game copy for Neural Rendering. Other GPUs and ambiguous combinations retain
+the signed path. Keep the cache and the per-run copy under
+`dlss-nr/NR-v0.10.11` in the data folder. The app-local DXGI proxy belongs
+only beside the private copy. The normal executable directory stays untouched.
+The game keeps its ordinary data and settings. Disable its own NR pass for
+this child process only. OptiScaler runs NR before reconstruction and leaves
+Frame Generation and Reflex to the game. The two providers are independent.
+Temporary runs use separate settings for the mod. The launcher checks the
+copies of the game executable and DXC library against the originals. It links
+cached binaries into the temporary directory where supported, or verifies
+copies otherwise. It keeps the last OptiScaler log beside the cache on normal
+exit. Turning NR off returns to the ordinary executable on the next launch.
 
 ## Result
 
@@ -80,3 +98,12 @@ The separate opt-in `dlss::tests::community_roundtrip` test detected a GeForce R
 3070 through DXGI, downloaded the pinned community FG release, verified the five
 selected files and reused the cache. It checked that no proxy or SR directory was
 installed. This tests launcher setup only. Game-side evaluation is a separate check.
+
+On the RTX 3070, the Windows release launcher's `--play` path reused a
+prepopulated 79-file cache and staged a byte-identical private game copy.
+The first pre-SR dispatch missed, then the model logged one effective pass
+and composition at 768x576 before Quality reconstruction to 1152x864.
+After an ordinary window close the launcher exited with code zero, removed
+the temporary directory and retained the diagnostic log. This hidden run
+suspended Frame Generation as expected. Finding 293 records the separate
+focused race with both features active.

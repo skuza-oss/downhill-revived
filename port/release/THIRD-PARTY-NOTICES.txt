@@ -18,6 +18,17 @@ NVIDIA runtime files
   under their own terms. The launcher downloads them on demand and verifies their SHA-256
   hashes. The game package does not include these DLLs.
 
+DLSS Unlocked (https://github.com/ShyVortex/dlss-unlocked), NR-v0.10.11
+  The optional community Neural Rendering package is downloaded separately.
+  ShyVortex's launcher and packaging project uses the MIT license. Its OptiScaler
+  fork (https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG) is GPL version 3.
+  Upstream credits OptiScaler, wilsjo2, Dagherbou and the other contributors.
+  The compatibility model matches the reference output of clshortfuse's openNR
+  (https://github.com/clshortfuse/openNR). The MIT license for that tool does
+  not cover the modified NVIDIA runtime or its model. The package includes
+  components with separate licenses. See the Licenses folder under
+  dlss-nr/NR-v0.10.11/cache in the game data folder for notices and terms.
+
 dlssg_for_sm86 (https://github.com/sdli1995/dlssg_for_sm86), 0.4.3-bugfix2
   The launcher can separately download this community Frame Generation runtime for
   GeForce RTX 20 and 30 series cards. Its C++ source uses the MIT license below.

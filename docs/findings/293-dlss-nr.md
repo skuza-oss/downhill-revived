@@ -6,8 +6,9 @@ Branch `feat/graphics-controls` at 870c87c6, started 2026-12-16.
 
 ## Goal and acceptance
 
-On Windows DX12, optionally run Neural Rendering on a race scene after DLAA or
-Super Resolution and before restoring the HUD. Keep the current picture if
+On Windows DX12, optionally run Neural Rendering on a race scene before restoring
+the HUD. The signed renderer path runs after DLAA or Super Resolution. The
+community package can process the scene before reconstruction. Keep the current picture if
 the runtime is missing, NGX declines the feature or an evaluation fails.
 The setting is off by default. The exact GS and game state stay unchanged.
 
@@ -23,7 +24,8 @@ nothing about Neural Rendering.
 
 - [x] 2026-12-16: Add the signed-runtime capability gate, creation and evaluation
   parameters, and tests for feature rejection and mixed-resolution guides.
-- [ ] Confirm successful feature 18 evaluation and image quality on supported hardware.
+- [x] 2026-12-16: Test the complete community package during a race on an RTX 3070.
+- [ ] Confirm the signed path on supported hardware and compare image quality.
 
 ## Decisions
 
@@ -36,7 +38,17 @@ nothing about Neural Rendering.
   resource lifetimes. The Neural Rendering model is `dlss/nvngx_dlssnr.dll`,
   a separate file from Super Resolution's `dlss/nvngx_dlss.dll`. Accept only
   the pinned NVIDIA-signed model and an affirmative NGX capability result.
-  No unsigned compatibility runtime is used.
+  These checks apply to the renderer's own feature 18 calls.
+- For GeForce RTX 20, 30 and 40 series, the launcher can start a separate game
+  copy with the [DLSS Unlocked release](https://github.com/ShyVortex/dlss-unlocked/releases/tag/NR-v0.10.11)
+  and its [OptiScaler fork](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG).
+  The launcher's per-process override disables the game's own NR pass. OptiScaler
+  receives depth, motion and colour from the game's DLSS calls before the HUD.
+  The package uses an unsigned compatibility model matching
+  [openNR's 310.9.16 reference hash](https://github.com/clshortfuse/openNR).
+  Its [loader](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/a4e0b154f98af99e326d2610b6a8670b7f4b86cd/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.cpp)
+  handles caller identification internally. Downhill does not patch the driver.
+  Finding 295 covers staging, selection and cleanup.
 - The scene already has the model's SDR RGBA8 format. Give the model a separate
   full-size output, the same frame's reversed depth and current-to-previous
   motion in render pixels, and a history reset after discontinuities. Report
@@ -57,11 +69,31 @@ and motion extents. The launcher-installed 310.9.16.0 model matched the pin and
 Windows reported a valid NVIDIA Corporation signature. In an RTX 3070 race with
 Neural Rendering requested, the renderer reported it unavailable once and
 continued with Quality reconstruction at 768x672 to 1152x1008. This confirms the
-fallback. Feature 18 evaluation and image quality still need supported hardware.
+fallback. The signed path still needs a successful evaluation on supported hardware.
 
 In a separate DX12 probe on the same RTX 3070, the unmodified community
 runtime from [dlss-unlocked](https://github.com/ShyVortex/dlss-unlocked)
 returned `0xbad00002` from `Init_Ext` before feature creation. The cause was
-not established. The launcher does not install that model or its proxy loader.
-The RTX 20/30 Frame Generation provider (finding 294) does not enable Neural
-Rendering.
+not established. The [NGX result definition](https://github.com/NVIDIA/DLSS/blob/main/include/nvsdk_ngx_defs.h#L99-L104)
+describes a generic platform error. Loading a model alone differs from running
+the complete package.
+
+In a separate race, the full NR-v0.10.11 package processed the game's Quality
+input on an RTX 3070 with driver 621.47. The game sent 768x576 colour, reversed
+depth and motion to reconstruct 1152x864. The package's direct compatibility
+runtime returned success for initialization and creation of feature 18. The first
+pre-SR dispatch failed. On the next frame the mod reported one effective model
+pass and composition at 768x576. Its debug log recorded 70 pre-SR routes and 70
+downstream SR calls, one skip and one explicit composition report. Those counts
+show continued routing but do not prove every output changed. The benchmark
+exited with code 0. Its slowest field took 2.17 seconds during startup. This
+run used the mod's NR alone with Frame Generation off. A benchmark exit does
+not test a normal window close.
+
+A second, focused race combined the same model with the game's RTX 30 series
+Frame Generation provider (finding 294). OptiScaler left Frame Generation to
+the game. After the initial skipped NR dispatch it again reported one effective
+pass and composition. At frames 3693, 3694, 3706, 3722, 3754 and 3818 the
+game recorded status zero and two presents per render. A normal window close
+released Frame Generation, logged both NGX and Streamline shutdown and exited
+with code 0 in 207 ms. Both tests used manually staged, isolated game copies.

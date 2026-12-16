@@ -1,9 +1,12 @@
 //! Windows only. Play verifies requested release files before reusing them (finding 295).
 //! Only the named, pinned DLLs reach the renderer's search folders.
+mod nr_files;
+mod nr_run;
 use crate::{game::Place, log};
 use dhd_settings::{
     DLSS_DLL, DLSS_NR_DLL, DLSS_NR_SHA256, DLSS_SHA256, SM86_DIR, SM86_DLLS, STREAMLINE_DIR, STREAMLINE_DLLS,
 };
+pub use nr_run::Run;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
@@ -47,6 +50,14 @@ const NR: Package<'static> = Package {
     // The NVIDIA-signed original only. Never extract the modified copy at the root.
     prefix: "OptiScaler/streamline/",
     files: &[(DLSS_NR_DLL, DLSS_NR_SHA256)],
+};
+
+const COMMUNITY_NR: Package<'static> = Package {
+    label: "row.nr.community",
+    dir: "dlss-nr/NR-v0.10.11/cache",
+    prefix: "",
+    files: nr_files::FILES,
+    ..NR
 };
 
 const FG: Package<'static> = Package {
@@ -165,37 +176,62 @@ impl Package<'_> {
 
 // An integrated GPU next to an RTX laptop GPU is normal. If multiple NVIDIA
 // boards disagree, leave the optional community package out of automatic setup.
-fn legacy_adapter() -> bool {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Adapter {
+    Standard,
+    Rtx20Or30,
+    Rtx40,
+}
+
+fn classify(name: &str) -> Adapter {
+    if dhd_settings::legacy_rtx(name) {
+        return Adapter::Rtx20Or30;
+    }
+    let mut words = name.split_ascii_whitespace();
+    if words.any(|word| word.eq_ignore_ascii_case("rtx")) {
+        let model = words.next().unwrap_or_default().to_ascii_lowercase();
+        let digits = model.trim_end_matches("super").trim_end_matches("ti");
+        if matches!(digits, "4050" | "4060" | "4070" | "4080" | "4090") {
+            return Adapter::Rtx40;
+        }
+    }
+    Adapter::Standard
+}
+
+fn adapter_kind() -> Adapter {
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, DXGI_ERROR_NOT_FOUND};
     // SAFETY: DXGI owns the returned COM interfaces. GetDesc1 fills a fixed array.
     unsafe {
         let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() else {
-            return false;
+            return Adapter::Standard;
         };
-        let mut legacy = false;
+        let mut kind = None;
         for index in 0.. {
             let adapter = match factory.EnumAdapters1(index) {
                 Ok(adapter) => adapter,
-                Err(e) if e.code() == DXGI_ERROR_NOT_FOUND => return legacy,
-                Err(_) => return false,
+                Err(e) if e.code() == DXGI_ERROR_NOT_FOUND => return kind.unwrap_or(Adapter::Standard),
+                Err(_) => return Adapter::Standard,
             };
-            let Ok(desc) = adapter.GetDesc1() else { return false };
+            let Ok(desc) = adapter.GetDesc1() else {
+                return Adapter::Standard;
+            };
             if desc.VendorId == 0x10de {
                 let name = String::from_utf16_lossy(&desc.Description);
-                if !dhd_settings::legacy_rtx(name.trim_end_matches('\0')) {
-                    return false;
+                let current = classify(name.trim_end_matches('\0'));
+                if kind.is_some_and(|k| k != current) {
+                    return Adapter::Standard;
                 }
-                legacy = true;
+                kind = Some(current);
             }
         }
-        false
+        Adapter::Standard
     }
 }
 
 fn requested(
     ini: &dhd_settings::Ini,
     env: impl Fn(&str) -> Option<String>,
-    legacy: impl FnOnce() -> bool,
+    adapter: impl FnOnce() -> Adapter,
 ) -> Vec<&'static Package<'static>> {
     let get = |key| ini.effective(key, &env).to_ascii_lowercase();
     if get("graphics_api") != "dx12" || get("renderer") != "native" {
@@ -207,13 +243,14 @@ fn requested(
     if !nr && !fg && !matches!(mode.as_str(), "dlaa" | "quality" | "balanced" | "performance" | "ultra") {
         return Vec::new();
     }
+    let kind = if nr || fg { adapter() } else { Adapter::Standard };
     let mut packages = vec![&SR];
     if nr {
-        packages.push(&NR);
+        packages.push(if kind == Adapter::Standard { &NR } else { &COMMUNITY_NR });
     }
     if fg {
         packages.push(&FG);
-        if legacy() {
+        if kind == Adapter::Rtx20Or30 {
             packages.push(&SM86);
         }
     }
@@ -221,11 +258,18 @@ fn requested(
 }
 
 /// SR/DLAA is required by both enhancements. Once it is ready, either can fail independently.
-pub fn prepare(place: &Place, mut progress: impl FnMut(&'static str, u64, u64)) -> Vec<&'static str> {
+pub fn prepare(place: &Place, mut progress: impl FnMut(&'static str, u64, u64)) -> (Vec<&'static str>, Option<Run>) {
     let ini = dhd_settings::read(&place.settings()).unwrap_or_default();
     let mut missing = Vec::new();
-    for package in requested(&ini, |n| std::env::var(n).ok(), legacy_adapter) {
-        if let Err(e) = package.install(&place.data, &mut progress) {
+    let mut run = None;
+    for package in requested(&ini, |n| std::env::var(n).ok(), adapter_kind) {
+        let result = package.install(&place.data, &mut progress).and_then(|()| {
+            if package.dir == COMMUNITY_NR.dir {
+                run = Some(Run::stage(place, &ini)?);
+            }
+            Ok(())
+        });
+        if let Err(e) = result {
             log::line(
                 &place.data,
                 &format!("{} unavailable, continuing without it: {e}", package.label),
@@ -236,7 +280,7 @@ pub fn prepare(place: &Place, mut progress: impl FnMut(&'static str, u64, u64)) 
             }
         }
     }
-    missing
+    (missing, run)
 }
 
 #[cfg(test)]
@@ -252,7 +296,7 @@ mod tests {
             requested(
                 ini,
                 |n| vars.iter().find(|v| v.0 == n).map(|v| v.1.to_owned()),
-                || false,
+                || Adapter::Standard,
             )
             .iter()
             .map(|p| p.label)
@@ -267,6 +311,30 @@ mod tests {
         assert_eq!(labels(&off, &[("DHD_DLSS_FG", "1")]), ["row.dlss", "row.fg"]);
         assert_eq!(labels(&off, &[("DHD_DLSS_NR", "1")]), ["row.dlss", "row.nr"]);
         assert_eq!(labels(&off, &[("DHD_DLSS", "DLAA")]), ["row.dlss"]);
+    }
+
+    #[test]
+    fn community_nr_is_limited_to_known_cards_and_the_nr_switch() {
+        assert_eq!(classify("NVIDIA GeForce RTX 4090 Laptop GPU"), Adapter::Rtx40);
+        assert_eq!(classify("NVIDIA GeForce RTX 4070Ti SUPER"), Adapter::Rtx40);
+        for name in ["RTX 4000 Ada", "RTX 5090", "RTX A4000"] {
+            assert_eq!(classify(name), Adapter::Standard);
+        }
+        let ini = dhd_settings::Ini::parse(b"dlss_nr=1\ndlss_fg=1\n");
+        let paths = |kind| {
+            requested(&ini, |_| None, || kind)
+                .into_iter()
+                .map(|p| p.dir)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(paths(Adapter::Rtx40), ["dlss", COMMUNITY_NR.dir, STREAMLINE_DIR]);
+        assert_eq!(
+            paths(Adapter::Rtx20Or30),
+            ["dlss", COMMUNITY_NR.dir, STREAMLINE_DIR, SM86_DIR]
+        );
+        assert_eq!(paths(Adapter::Standard), ["dlss", "dlss", STREAMLINE_DIR]);
+        let off = dhd_settings::Ini::parse(b"dlss=quality\n");
+        assert_eq!(requested(&off, |_| None, || panic!("unexpected probe")).len(), 1);
     }
 
     #[test]
@@ -287,7 +355,7 @@ mod tests {
         let off = dhd_settings::Ini::default();
         assert!(requested(&off, |_| None, || panic!("unexpected DXGI probe")).is_empty());
         let on = dhd_settings::Ini::parse(b"dlss_fg = 1\n");
-        let packages = requested(&on, |_| None, || true);
+        let packages = requested(&on, |_| None, || Adapter::Rtx20Or30);
         assert_eq!(
             packages.iter().map(|p| p.dir).collect::<Vec<_>>(),
             ["dlss", STREAMLINE_DIR, SM86_DIR]
@@ -297,7 +365,7 @@ mod tests {
     #[test]
     #[ignore = "downloads the pinned community FG archive on an RTX 20 or 30 test machine"]
     fn community_roundtrip() {
-        assert!(legacy_adapter());
+        assert_eq!(adapter_kind(), Adapter::Rtx20Or30);
         let temp = tempfile::tempdir().unwrap();
         let data = temp.path();
         SM86.install(data, &mut |_, _, _| {}).unwrap();
