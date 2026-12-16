@@ -130,6 +130,24 @@ default). The sharp font is made in memory from the font on your disc each time 
 starts; nothing is saved. "font = original" (REVIVED SETTINGS > Font, at the next start) draws it as
 the PS2 does. A texture pack that replaces the font wins over both.
 
+Graphics and controls
+- On the native renderer, try 1.25x, 1.5x or 1.75x if 1x looks rough and 2x runs slowly.
+  FXAA or SMAA smooths edges. Anisotropic filtering keeps textures clearer at an angle.
+  These settings take effect on the next start.
+- In the launcher's Controls tab, choose a controller and Test controller to see live input
+  without navigating menus. Press Esc to finish or wait 15 seconds.
+
+NVIDIA Reflex (Windows, native DirectX 12)
+In the launcher's Graphics tab, choose On for low latency or On + Boost to keep GPU clocks
+high. Boost can increase power use. Both use the installed NVIDIA driver.
+
+Reflex 2 Frame Warp is experimental on RTX. Enabling it also turns on Reflex. On the first
+Play, the launcher downloads and verifies the NVIDIA runtime (about 1 MB). Later runs use the
+local copy. If the download fails, the game still starts and the launcher retries next time.
+Frame Warp adjusts the chase camera in single-view races. Reach limits each turn correction.
+The race HUD and full-screen fades stay unwarped. If the game cannot tell where the HUD
+starts, it skips correction. Lower reach if you see a seam around translucent panels in turns.
+
 Texture packs (upscale mods)
 Texture replacement packs made for PCSX2 work unchanged (PNG files named by PCSX2's texture
 hash). Packs are made by their authors and are not part of this game; get one yourself. Either

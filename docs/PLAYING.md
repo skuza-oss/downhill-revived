@@ -104,6 +104,10 @@ What works today:
   thumb, the left one with Hand: Left; the touch controls' START); tap it as you would press START on a pad. In a race's
   replay the same button reads **MENU** (START opens the replay's menu: RESUME, QUIT, RE-START,
   SAVE, which you then tap); the race controls are not shown, since a replay plays the recording.
+  - Choose **Stick + D-pad** under **Touch Controls > Steer With** to use both at once. Steer
+    with the stick and tap the arrows with a second finger, including for directional codes.
+    **Edit Layout** lets you move or resize each control separately. For more sensitive steering,
+    lower **Stick Range** to 8 mm. Lower **Opacity** to see more of the race through the controls.
   - **The D-pad** (SETTINGS > Touch Controls > Steer With > D-pad, in either layout and for either
     hand; it takes the place of the stick, so the Stick rows dim) is four arrows round a rest
     point: left, right, up and down, as on a PS2 pad (up and down lean, as the stick's up and
@@ -200,6 +204,12 @@ as a non-Steam game from Desktop Mode. Your files go to `~/.local/share/downhill
 `$XDG_DATA_HOME/downhill-revived`). The zip (`-linux-experimental.zip`) stays a portable folder
 and needs WebKitGTK 4.1 from your distribution (`libwebkit2gtk-4.1-0`, already there with GNOME).
 Neither is signed.
+
+**RecompLauncher** manages updates when you start the game through it. On Linux and macOS
+it also supplies the data folder. If you used its Linux beta, choose your disc again. Before
+uninstalling the old package, back up your saves from its unpacked `usr/bin/saves` folder or
+`~/.local/share/downhill-revived/saves`. Copy them into `recompdata/saves` without overwriting
+any newer saves.
 
 **Android** (experimental, arm64, Android 10 or later with Vulkan):
 `DownhillRevived-<version>-android-experimental.apk`. Open it on the phone and allow installs
@@ -340,6 +350,11 @@ works together with a controller):
 Letters are places on the keyboard as on a US one: on AZERTY or QWERTZ use the keys in the same
 places. The game's own controls screen (OPTIONS > CONTROLS) names the PlayStation buttons; the
 keys above stand for them.
+
+**Test a controller** in the desktop launcher's **Settings > Controls**. Select the controller
+and choose **Test controller** to try buttons, triggers and sticks without navigating the menus.
+The test stops after 15 seconds, or you can press Esc. Select a button on the diagram to change
+its main or alternate binding. The keyboard has its own layout.
 
 **Your own keys and buttons** (REVIVED SETTINGS > Controls in the game, the launcher's Settings >
 Controls > Bindings): choose which key or controller button stands for each PlayStation button,
@@ -493,6 +508,26 @@ rows and left/right change them. Cross keeps changes and closes; Triangle undoes
 page's changes and closes (Android Back keeps them). Controls and Touch Controls save as you go.
 A star marks a choice that applies at the next start. A host hides tabs it cannot offer.
 
+On the native renderer, try **Resolution 1.25x, 1.5x or 1.75x** if 1x looks too rough and 2x
+runs slowly. The Graphics tab also offers **Anti-aliasing** for smoother edges and **Anisotropic
+filtering** for clearer textures along the track. Try FXAA for speed or SMAA for fine details.
+Start at 2x for texture filtering and increase it if the game still runs smoothly.
+Restart the game after changing these options. On devices with both filters, find the separate
+**Scaling** setting for fitting the final picture to the screen under **Display**.
+
+On Windows with a GeForce card, use Direct3D 12 and the native renderer. In the launcher's
+**Settings > Graphics**, **NVIDIA Reflex** can lower input delay. **On + Boost** keeps GPU clocks
+high and can use more power. **Reflex 2 Frame Warp** is experimental on RTX cards. It also enables
+Reflex and adjusts the chase camera during single-view races. **Frame Warp reach** limits the
+correction on each frame. The first time you press Play, the launcher downloads and verifies the
+optional runtime (about 1 MB). If it cannot get the file, the game starts without Frame Warp and
+the launcher tries again next time.
+
+Frame Warp corrects the scene before the race HUD is drawn. It skips correction when it cannot
+find where the HUD starts. Full-screen fades stay unwarped. The scene behind translucent panels
+also stays still, so a small seam can appear along their edges. Lower **Frame Warp reach** if
+you notice it during turns.
+
 The Graphics tab's **Performance** group makes the game lighter on slower PCs and phones:
 Performance Mode ON turns off the three effects below it (the riders' shadows and the sun's glow,
 the lens flare, the particles), OFF turns them all back on, and Custom shows a mix. Each can be
@@ -519,7 +554,12 @@ first start. The REVIVED SETTINGS page writes most of them for you.
 | `iso` | (asked at the first start) | your disc image |
 | `renderer` | `native` | `native`, or `exact` (the slow reference path) |
 | `graphics_api` | `dx12` | Windows: `dx12` (Direct3D 12) or `vulkan`; a Vulkan that can't start runs on Direct3D 12 (`dhd.log` says why). Other systems have one API and ignore it. The variable `DHD_WGPU_BACKEND` wins over it |
-| `scale` | `2` | the 3D picture's resolution, `1` to `8` times the PS2's, or `window` |
+| `scale` | `2` | the 3D picture's resolution, whole numbers from `1` to `8`, `1.25`, `1.5`, `1.75` or `window` |
+| `aa` | `off` | edge smoothing on the native renderer, `off`, `fxaa` or `smaa` |
+| `af` | `off` | anisotropic filtering, `off`, `2`, `4`, `8` or `16`. Off keeps the original texture pack filtering |
+| `reflex` | `off` | on Windows with Direct3D 12 and GeForce, `off`, `on` or `boost` |
+| `frame_warp` | `0` | `1` enables experimental camera correction on RTX and turns on Reflex |
+| `warp_reach` | `1` | maximum correction in degrees per frame, `0.5`, `1`, `1.5` or `1.9` |
 | `window` | `borderless` | `windowed`, `borderless` or `fullscreen` |
 | `widescreen` | `1` | `1` the monitor's shape, `0` off, or a shape such as `21:9` |
 | `DHD_ASPECT` | `wide` | the picture's shape: `wide`, `4:3`, `16:9`, `stretch` or `pixels` |
