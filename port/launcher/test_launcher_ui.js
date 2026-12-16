@@ -105,6 +105,13 @@ function bootPage(ua) {
 // ---- i18n
 const i = load('i18n.js');
 const en = JSON.parse(ui('lang/en.json'));
+// Every DLSS download notice and setting is present without falling back to English.
+for (const file of fs.readdirSync(path.join(__dirname, 'ui', 'lang')).filter((file) => file.endsWith('.json'))) {
+  const table = JSON.parse(ui(`lang/${file}`));
+  for (const key of ['row.dlss', 'row.dlss.hint', 'row.dlss.dx12', 'row.aa.dlss', 'row.nr', 'row.nr.hint',
+    'row.fg', 'row.fg.hint', 'footer.dlss', 'footer.noRuntime']) assert.ok(table[key], `${file}: missing ${key}`);
+  assert.ok(table['footer.noRuntime'].includes('{features}'));
+}
 assert.ok(i.LANGUAGES.includes('en'));
 // the language: saved, else the system's (exact, base, a sibling), else English
 assert.strictEqual(i.pickLanguage('', ['de-DE', 'en'], ['en', 'de']), 'de');

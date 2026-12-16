@@ -5,6 +5,8 @@
 
 mod controls;
 mod disc;
+#[cfg(windows)]
+mod dlss;
 mod game;
 #[cfg(windows)]
 mod reflex;
@@ -282,17 +284,26 @@ async fn install_update(handle: AppHandle, release: update::Release) -> Result<(
 }
 
 #[tauri::command]
-async fn play(handle: AppHandle, app: State<'_, App>) -> Result<bool, String> {
+async fn play(handle: AppHandle, app: State<'_, App>) -> Result<Vec<&'static str>, String> {
     #[cfg(not(windows))]
-    let ready = true;
+    let unavailable = Vec::new();
     #[cfg(windows)]
-    let ready = {
+    let unavailable = {
         let place = app.place.clone();
-        tauri::async_runtime::spawn_blocking(move || reflex::prepare(&place)).await.unwrap_or(false)
+        let h = handle.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let mut missing = dlss::prepare(&place, |feature, done, total| {
+                let _ = h.emit("dlss-progress", (feature, Progress { done, total }));
+            });
+            if !reflex::prepare(&place) {
+                missing.push("row.warp");
+            }
+            missing
+        }).await.map_err(|e| e.to_string())?
     };
     let mut slot = app.game.lock().unwrap();
     if slot.is_some() {
-        return Ok(ready);
+        return Ok(unavailable);
     }
     let child = app.place.start().map_err(|e| format!("can't start {}: {e}", game::GAME_EXE))?;
     *slot = Some(child);
@@ -327,7 +338,7 @@ async fn play(handle: AppHandle, app: State<'_, App>) -> Result<bool, String> {
         }
         return;
     });
-    Ok(ready)
+    Ok(unavailable)
 }
 
 #[tauri::command]
@@ -441,7 +452,10 @@ fn play_at_once(place: game::Place) -> Option<game::Place> {
         return Some(place);
     }
     #[cfg(windows)]
-    reflex::prepare(&place);
+    {
+        dlss::prepare(&place, |_, _, _| {});
+        reflex::prepare(&place);
+    }
     let Ok(mut child) = place.start() else { return Some(place) };
     // started by RecompLauncher: no check and no install, whatever auto_update says
     let auto = if game::updated_by_recomplauncher() { "off".to_string() } else { effective(&place, "auto_update") };

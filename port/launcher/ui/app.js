@@ -19,11 +19,18 @@ const has = (cap) => caps.has(cap);
 // greyed out, with `offHint`, while that doesn't hold. A hint may be a function (drawn with the
 // schema); a select's `option` gives a choice's words (value, label) and `allow` the choices offered.
 // Labels and hints are string table keys.
+const dlssAllowed = () => get('graphics_api') === 'dx12' && get('renderer') === 'native';
+const dlssSelected = () => has('graphics-api') && dlssAllowed() &&
+  ((get('dlss') && get('dlss') !== 'off') || get('dlss_nr') === '1' || get('dlss_fg') === '1');
 const TABS = [
   ['graphics', [
-    { key: 'scale', label: 'row.scale', hint: () => scaleHint(), type: 'select', option: (v, t) => scaleOption(v, t), allow: (v) => scaleOffered(v) },
+    { key: 'scale', label: 'row.scale', hint: () => scaleHint(), type: 'select', option: (v, t) => scaleOption(v, t), allow: (v) => scaleOffered(v),
+      when: () => !dlssSelected(), offHint: 'row.aa.dlss' },
     { key: 'graphics_api', label: 'row.graphicsApi', hint: 'row.graphicsApi.hint', type: 'select', needs: 'graphics-api' },
-    { key: 'aa', label: 'row.aa', hint: 'row.aa.hint', type: 'select' },
+    { key: 'dlss', label: 'row.dlss', hint: 'row.dlss.hint', type: 'select', needs: 'graphics-api', when: dlssAllowed, offHint: 'row.dlss.dx12' },
+    { key: 'dlss_nr', label: 'row.nr', hint: 'row.nr.hint', type: 'switch', needs: 'graphics-api', when: dlssAllowed, offHint: 'row.dlss.dx12' },
+    { key: 'dlss_fg', label: 'row.fg', hint: 'row.fg.hint', type: 'switch', needs: 'graphics-api', when: dlssAllowed, offHint: 'row.dlss.dx12' },
+    { key: 'aa', label: 'row.aa', hint: 'row.aa.hint', type: 'select', when: () => !dlssSelected(), offHint: 'row.aa.dlss' },
     { key: 'af', label: 'row.af', hint: 'row.af.hint', type: 'select' },
     // Direct3D 12 or Vulkan (issue #129): Windows only, where the launcher reports `graphics-api`
     { key: 'reflex', label: 'row.reflex', hint: 'row.reflex.hint', type: 'select', needs: 'graphics-api', when: () => get('graphics_api') !== 'vulkan', offHint: 'row.reflex.dx12' },
@@ -113,6 +120,8 @@ const state = {
   discSize: 0, freeSpace: 0,
   lastExit: null,     // the run before closed unexpectedly: { why }
   startNote: null,    // "performance": this start turned Performance Mode on for a weak phone GPU
+  preparing: null,   // optional Windows runtime download, { label, done, total }
+  unavailable: [],   // row labels of optional runtimes missing for this run
   starting: false,    // PLAY pressed on a platform where the game takes the launcher's place
   licences: null,
 };
@@ -137,8 +146,17 @@ async function write(key, value) {
 async function save(key, value, label) {
   try {
     await operation(async () => {
-      if (key === 'frame_warp' && value === '1' && get('reflex') === 'off') await write('reflex', 'on');
-      if (key === 'reflex' && value === 'off' && get('frame_warp') === '1') await write('frame_warp', '0');
+      // Set prerequisites first, and clear dependants first when turning a feature off.
+      // Preserve the player's AA choice for GPUs where DLSS cannot run.
+      if (value === '1') {
+        if ((key === 'dlss_nr' || key === 'dlss_fg') && get('dlss') === 'off') await write('dlss', 'dlaa');
+        if ((key === 'frame_warp' || key === 'dlss_fg') && get('reflex') === 'off') await write('reflex', 'on');
+      }
+      if (value === 'off') {
+        if (key === 'dlss' && get('dlss_nr') === '1') await write('dlss_nr', '0');
+        if ((key === 'dlss' || key === 'reflex') && get('dlss_fg') === '1') await write('dlss_fg', '0');
+        if (key === 'reflex' && get('frame_warp') === '1') await write('frame_warp', '0');
+      }
       await write(key, value);
     });
     flash(t('settings.saved', { what: label }));
@@ -842,6 +860,13 @@ function renderFooter() {
   setSecondary(null);
   $('danger').hidden = true;
   $('dismiss').hidden = true;
+  if (state.preparing) {
+    const { label, done, total } = state.preparing;
+    setPrimary({ text: t('footer.starting'), icon: 'i-download', disabled: true });
+    if (total) renderProgress(done, total, t(label));
+    else status('busy', null, t(label));
+    return;
+  }
   if (state.running) {
     setPrimary({ text: t('footer.running'), disabled: true });
     if (state.confirmClose) {
@@ -852,7 +877,9 @@ function renderFooter() {
       $('danger').onclick = () => { state.confirmClose = false; call('stop_game'); renderFooter(); };
       return;
     }
-    status('ok', null, t('footer.isRunning'));
+    if (state.unavailable.length) {
+      status('warn', null, t('footer.noRuntime', { features: state.unavailable.map((key) => t(key)).join(', ') }));
+    } else status('ok', null, t('footer.isRunning'));
     return setSecondary(t('footer.closeGame'), () => { state.confirmClose = true; renderFooter(); });
   }
   if (state.starting) {
@@ -924,11 +951,10 @@ function renderFooter() {
   }
 }
 
-function renderProgress(done, total) {
+function renderProgress(done, total, version = state.update.release.version) {
   const pct = total ? Math.min(100, (done / total) * 100) : 0;
   const mb = (n) => (n / 1048576).toFixed(0);
   const bar = el('div', { class: 'bar' }, el('i', { style: `width:${pct}%` }));
-  const version = state.update.release.version;
   replaceKids($('status'), el('div', {},
     ...(total ? tNodes('footer.downloading', { version, done: mb(done), total: mb(total) }) : tNodes('footer.downloadingSize', { version, done: mb(done) })), bar));
 }
@@ -1000,14 +1026,19 @@ async function installUpdate() {
 // only says it is starting; the desktop's launcher waits for game-exited.
 async function play(options) {
   try {
-    if (has('graphics-api') && get('graphics_api') !== 'vulkan' && get('frame_warp') === '1') setPrimary({ text: t('footer.reflex'), icon: 'i-download', disabled: true });
-    const ready = await call('play', options && options.editTouchLayout ? { edit_touch_layout: true } : {});
+    if (dlssSelected() || (has('graphics-api') && get('graphics_api') === 'dx12' && get('frame_warp') === '1')) {
+      state.preparing = { label: dlssSelected() ? 'footer.dlss' : 'footer.reflex' };
+      renderFooter();
+    }
+    const missing = await call('play', options && options.editTouchLayout ? { edit_touch_layout: true } : {});
+    state.preparing = null;
+    state.unavailable = Array.isArray(missing) ? missing : [];
     if (has('close-game')) state.running = true;
     else state.starting = true;
     state.error = null;
     renderFooter();
-    if (ready === false) status('', null, t('footer.noWarp'));
   } catch (e) {
+    state.preparing = null;
     // a save that never answered (bridge.js, the handoff gate): the game did not start; try again
     const retry = e && e.code === 'footer.handoffStuck' ? { label: t('footer.tryAgain'), icon: 'i-play', onclick: () => play(options) } : null;
     fail(errorText(e), retry);
@@ -1096,6 +1127,11 @@ async function start() {
   addEventListener('pointerdown', () => document.documentElement.classList.remove('kbd'), true);
   document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, .md')) e.preventDefault(); });
 
+  if (has('graphics-api')) await bridge.on('dlss-progress', ([label, { done, total }]) => {
+    if (state.running) return;
+    state.preparing = done === total ? { label: 'footer.dlss' } : { label, done, total };
+    renderFooter();
+  });
   await bridge.on('update-progress', (e) => renderProgress(e.done, e.total));
   await bridge.on('disc-progress', (e) => {
     const { path, done, total } = e;

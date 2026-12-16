@@ -217,6 +217,46 @@ async function appHandlers() {
       })()`, page);
     assert.deepStrictEqual(seen, [['reflex', 'on'], ['frame_warp', '1'], ['frame_warp', '0'], ['reflex', 'off']]);
   }
+  // A single action sets prerequisites before PLAY. Respect existing SR, Boost and AA.
+  {
+    const seen = [];
+    const page = pageWithApp(async (name, args) => {
+      if (name === 'snapshot') return new Promise(() => {});
+      seen.push(name === 'save_setting' ? [args.key, args.value] : name);
+      await sleep(SLOW);
+      return name === 'play' ? ['row.fg'] : null;
+    });
+    vm.runInContext(`caps = new Set(['graphics-api', 'close-game']);
+      state.settings = { graphics_api: 'dx12', renderer: 'native', dlss: 'off', dlss_nr: '0',
+        dlss_fg: '0', aa: 'smaa', reflex: 'off' };`, page);
+    const save = (key, value) => vm.runInContext(`save('${key}', '${value}', 'label')`, page);
+    const on = (key) => vm.runInContext(`TABS[0][1].find((r) => r.key === '${key}').when()`, page);
+    assert.ok(on('aa') && on('scale'));
+    await Promise.all([save('dlss_fg', '1'), vm.runInContext('play()', page)]);
+    assert.deepStrictEqual(seen, [['dlss', 'dlaa'], ['reflex', 'on'], ['dlss_fg', '1'], 'play']);
+    assert.strictEqual(vm.runInContext('state.unavailable[0]', page), 'row.fg');
+    assert.strictEqual(vm.runInContext('state.preparing', page), null);
+    assert.ok(!on('aa') && !on('scale'));
+    assert.strictEqual(vm.runInContext("get('aa')", page), 'smaa');
+    await save('reflex', 'off');
+    assert.deepStrictEqual(seen.slice(-2), [['dlss_fg', '0'], ['reflex', 'off']]);
+    await save('dlss', 'off');
+    await save('dlss_nr', '1');
+    assert.deepStrictEqual(seen.slice(-2), [['dlss', 'dlaa'], ['dlss_nr', '1']]);
+    await save('dlss', 'quality');
+    await save('reflex', 'boost');
+    await save('dlss_fg', '1');
+    assert.deepStrictEqual(seen.slice(-3), [['dlss', 'quality'], ['reflex', 'boost'], ['dlss_fg', '1']]);
+    await save('graphics_api', 'vulkan');
+    assert.ok(on('aa') && on('scale') && !on('dlss') && !on('dlss_nr') && !on('dlss_fg'));
+    await save('graphics_api', 'dx12');
+    assert.ok(on('dlss') && on('dlss_nr') && on('dlss_fg'));
+    await save('dlss', 'off');
+    assert.deepStrictEqual(seen.slice(-3), [['dlss_nr', '0'], ['dlss_fg', '0'], ['dlss', 'off']]);
+    assert.ok(on('aa') && on('scale'));
+    vm.runInContext("state.settings.renderer = 'exact'", page);
+    assert.ok(!on('dlss') && !on('dlss_nr') && !on('dlss_fg'));
+  }
   // Reset of a tab whose rows are a setting and Performance mode (three keys), then PLAY at once
   {
     const seen = [];
@@ -296,7 +336,7 @@ async function capsRows() {
   for (const caps of [['window', 'pc-settings'], ['touch-settings']]) {
     assert.ok(!rowsOf(caps, 'graphics').includes('graphics_api'), `no Graphics API with ${caps}`);
   }
-  for (const key of ['reflex', 'frame_warp', 'warp_reach']) {
+  for (const key of ['dlss', 'dlss_nr', 'dlss_fg', 'reflex', 'frame_warp', 'warp_reach']) {
     assert.ok(rowsOf(windows, 'graphics').includes(key));
     assert.ok(!rowsOf(['touch-settings'], 'graphics').includes(key));
     assert.ok(!rowsOf(['window', 'pc-settings'], 'graphics').includes(key));
