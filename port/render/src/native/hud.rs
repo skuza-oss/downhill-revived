@@ -29,6 +29,11 @@ struct State {
     /// The picture (`Hud::serial`) that took the copy.
     taken: u64,
     copy: Option<(wgpu::Texture, wgpu::TextureView)>,
+    // The last tested draw's Z attachment, not the HUD's (which can be absent).
+    #[cfg(all(windows, feature = "native"))]
+    depth_slot: Option<usize>,
+    #[cfg(all(windows, feature = "native"))]
+    depth: crate::dlss::guides::Capture,
 }
 
 impl State {
@@ -58,6 +63,8 @@ pub struct Hud {
     display: Display,
     ready: bool,
     found: bool,
+    #[cfg(all(windows, feature = "native"))]
+    shown_depth: Option<(usize, u32, [u32; 12])>,
 }
 
 impl Default for Hud {
@@ -69,14 +76,16 @@ impl Default for Hud {
 /// Whether Frame Warp can run (its runtime is ready): then pictures track their HUD.
 fn wanted() -> bool {
     #[cfg(all(windows, feature = "native"))]
-    return crate::reflex::hud_wanted();
+    return crate::reflex::hud_wanted() || crate::dlss::hud_wanted();
     #[cfg(not(all(windows, feature = "native")))]
     false
 }
 
 impl Hud {
     pub fn new() -> Hud {
-        Hud { on: false, serial: 0, shown: 0, states: Vec::new(), display: Display::new(), ready: false, found: false }
+        Hud { on: false, serial: 0, shown: 0, states: Vec::new(), display: Display::new(), ready: false, found: false,
+              #[cfg(all(windows, feature = "native"))]
+              shown_depth: None }
     }
 
     /// A picture begins; `display_surface` is the surface it will show (or < 0).
@@ -94,13 +103,18 @@ impl Hud {
         }
     }
 
+    #[cfg(all(windows, feature = "native"))]
+    pub(crate) fn was_shown(&self, target: usize) -> bool {
+        self.on && target < 64 && self.shown >> target & 1 != 0
+    }
+
     pub fn on(&self) -> bool {
         self.on
     }
 
     /// A colour draw on surface `target`, before it is recorded: true when the frame must be copied
     /// now (`snapshot`). `depth_key` and `color_mask` as `DhdrCommand`'s.
-    pub fn draw(&mut self, target: usize, depth_key: u8, color_mask: u8) -> bool {
+    pub fn draw(&mut self, target: usize, depth_key: u8, color_mask: u8, _depth: i16) -> bool {
         if !self.on || target >= 64 || color_mask & 7 == 0 {
             return false;
         }
@@ -109,7 +123,27 @@ impl Hud {
         if self.states.len() <= target {
             self.states.resize_with(target + 1, State::default);
         }
+        #[cfg(all(windows, feature = "native"))]
+        if tested {
+            self.states[target].depth_slot = usize::try_from(_depth).ok();
+        }
         self.states[target].draw(tested, self.serial) && self.shown >> target & 1 != 0
+    }
+
+    /// Take Z before the HUD can write it. A double-buffered colour surface may be
+    /// displayed after a later picture has already reused its Z attachment.
+    #[cfg(all(windows, feature = "native"))]
+    pub fn snapshot_depth(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, target: usize,
+                          surfaces: &crate::native::surfaces::Surfaces, size: wgpu::Extent3d) {
+        let s = &mut self.states[target];
+        let z = s.depth_slot.and_then(|slot| surfaces.get(slot)).and_then(|z| z.texture.as_ref());
+        s.depth.record(gpu, encoder, z, size);
+    }
+
+    #[cfg(all(windows, feature = "native"))]
+    pub(crate) fn guide_source(&self) -> Option<(&crate::dlss::guides::Capture, u32, [u32; 12])> {
+        let (target, scale, words) = self.shown_depth?;
+        self.ready.then_some((&self.states.get(target)?.depth, scale, words))
     }
 
     /// The HUD boundary on surface `target`: its texture copied (no pass may be open).
@@ -161,6 +195,8 @@ impl Hud {
         if self.display.scanout(gpu, encoder, arenas, o, view, scale, words) {
             // The copy is taken again by a later picture: never present it in place.
             self.display.materialize(gpu, encoder, o, uniform_layout);
+            #[cfg(all(windows, feature = "native"))]
+            { self.shown_depth = Some((surface as usize, scale, *words)); }
             self.ready = true;
         }
     }
@@ -205,13 +241,13 @@ mod tests {
         h.serial = 1;
         h.shown = 1 << 3;
         // depth_key: 8 | ztst | zwrite << 2; GEQUAL is 2, ALWAYS 1.
-        assert!(!h.draw(5, 8 | 2, 15));
-        assert!(!h.draw(5, 8 | 1 | 4, 15), "a surface never shown");
-        assert!(!h.draw(3, 8 | 2, 15));
-        assert!(!h.draw(3, 8 | 1 | 4, 8), "a Z or alpha only draw");
-        assert!(h.draw(3, 8 | 1 | 4, 15), "ALWAYS with a Z write");
+        assert!(!h.draw(5, 8 | 2, 15, 1));
+        assert!(!h.draw(5, 8 | 1 | 4, 15, 1), "a surface never shown");
+        assert!(!h.draw(3, 8 | 2, 15, 1));
+        assert!(!h.draw(3, 8 | 1 | 4, 8, 1), "a Z or alpha only draw");
+        assert!(h.draw(3, 8 | 1 | 4, 15, 1), "ALWAYS with a Z write");
         (h.states[3].valid, h.states[3].taken) = (true, 1); // as `snapshot`
-        assert!(!h.draw(3, 8 | 3, 15));
-        assert!(!h.draw(3, 0, 15), "no depth surface: ZTE off, still this picture");
+        assert!(!h.draw(3, 8 | 3, 15, 1));
+        assert!(!h.draw(3, 0, 15, 1), "no depth surface: ZTE off, still this picture");
     }
 }

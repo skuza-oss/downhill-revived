@@ -775,6 +775,8 @@ impl Native {
         let gpu = self.gpu;
         let mut last_convert: i32 = -1;
         let mut converted: Option<wgpu::BindGroup> = None;
+        #[cfg(all(windows, feature = "native"))]
+        let scene = crate::dlss::camera::begin(p, &self.hud);
         // Conversion inputs are immutable base textures plus up to four surfaces.
         // Reuse only while none of those surfaces has been written this picture.
         // Keep the existing consecutive-run rule (last_convert) exactly as before.
@@ -829,10 +831,12 @@ impl Native {
             }
             let Some(target) = surface(p, k.target).filter(|t| has_texture(Some(t)) && t.depth == 0) else { continue };
             // Frame Warp (finding 285): the scene, copied before the HUD is drawn over it (hud.rs).
-            if self.hud.on() && self.hud.draw(k.target as usize, k.depth_key, k.color_mask) {
+            if self.hud.on() && self.hud.draw(k.target as usize, k.depth_key, k.color_mask, k.depth) {
                 if let Some(texture) = self.surfaces.get(k.target as usize).and_then(|s| s.texture.clone()) {
                     self.pass.end_reason("frame-warp-hud");
                     let encoder = self.pass.encoder(gpu);
+                    #[cfg(all(windows, feature = "native"))]
+                    self.hud.snapshot_depth(gpu, encoder, k.target as usize, &self.surfaces, texture.size());
                     self.hud.snapshot(gpu, encoder, k.target as usize, &texture);
                 }
             }
@@ -963,6 +967,10 @@ impl Native {
             // a 2048 x 2048 GS pixel viewport, larger than the target; WebGPU allows no such one).
             let factor = scale::factor(big_t);
             constants.target = [tw as f32 / factor, th as f32 / factor];
+            #[cfg(all(windows, feature = "native"))]
+            if let Some(scene) = &scene {
+                scene.jitter_draw(i, k, &mut constants);
+            }
             let offset = self.pass.constants(&mut self.arenas, &constants);
             if self.pass.pass.is_none() {
                 continue;

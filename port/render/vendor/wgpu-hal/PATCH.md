@@ -155,3 +155,9 @@ renderer skips like any other missed picture. macOS keeps upstream's setting. Fr
 (ribeirogustav, pull request #74). A bound on a wait, not proof of correct lifecycle handling:
 the device runs are the check. Reference:
 https://developer.apple.com/documentation/quartzcore/cametallayer/allowsnextdrawabletimeout
+
+## Optional DX12 presentation factory (finding 294)
+
+The Windows HWND surface accepts an optional IDXGIFactory2 proxy before configuration.
+Only creation of the swap chain uses it. DXGI enumeration and the device remain the system's.
+If proxy creation fails, the surface drops the proxy and retries its system factory.

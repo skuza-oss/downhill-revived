@@ -9,7 +9,7 @@ use std::{
     },
 };
 use windows::core::Interface;
-mod ngx;
+pub(crate) mod ngx;
 
 windows_link::link!("kernel32.dll" "system" fn LoadLibraryExW(name: *const u16, file: usize, flags: u32) -> usize);
 windows_link::link!("kernel32.dll" "system" fn GetProcAddress(module: usize, name: *const u8) -> *mut c_void);
@@ -180,6 +180,7 @@ impl Api {
         if frame == 0 || !ACTIVE.load(Relaxed) {
             return;
         }
+        if crate::dlss::fg::marker(kind as u32, frame) { return; }
         let mut data = Marker {
             version: version::<Marker>(),
             frame,
@@ -192,10 +193,11 @@ impl Api {
 }
 
 pub fn init(gpu: &Gpu) {
+    crate::dlss::init(gpu);
     let env = |k: &str| std::env::var(k).unwrap_or_default();
     let mode = env("DHD_REFLEX");
     let warp = env("DHD_FRAME_WARP") == "1";
-    if !warp && !matches!(mode.as_str(), "on" | "boost") {
+    if !warp && !crate::dlss::fg::active() && !matches!(mode.as_str(), "on" | "boost") {
         return;
     }
     if gpu.info.vendor != 0x10de
@@ -218,6 +220,9 @@ pub fn init(gpu: &Gpu) {
         Ok(api) => {
             if API.set(api).is_err() {
                 return;
+            }
+            if crate::dlss::fg::active() {
+                crate::dlss::fg::start_reflex(mode == "boost");
             }
             log(if mode == "boost" {
                 "Reflex: On + Boost (NVAPI)"
@@ -253,8 +258,10 @@ pub extern "C" fn dhd_reflex_begin() -> i32 {
     }
     let _guard = Guard::enter("dhd_reflex_begin");
     let api = API.get().unwrap();
-    api.check(unsafe { (api.sleep)(api.device as _) });
     let id = SIM.fetch_add(1, Relaxed) + 1;
+    if !crate::dlss::fg::reflex_sleep(id) {
+        api.check(unsafe { (api.sleep)(api.device as _) });
+    }
     api.mark(id, Kind::SimulationStart);
     1
 }
@@ -347,6 +354,9 @@ pub extern "C" fn dhd_reflex_present(start: i32) {
         },
     );
 }
+
+/// Match Streamline's frame tags to the submitted simulation, including skipped frames.
+pub(crate) fn render_id() -> u64 { RENDER.load(Relaxed) }
 
 /// Frame Warp's runtime is ready: pictures copy their scene before the HUD (native/hud.rs).
 pub fn hud_wanted() -> bool {

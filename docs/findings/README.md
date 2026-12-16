@@ -315,7 +315,12 @@ out of date). New findings: copy `TEMPLATE.md` to the next free number on the la
 | 288 | [Interactive controller diagram in the launcher](288-controller-diagram.md) | in progress |  |
 | 289 | [Touch steering with the stick and D-pad together (#130, #131)](289-touch-dual.md) | in progress |  |
 | 290 | [anti-aliasing and anisotropic filtering](290-filtering.md) | in progress |  |
+| 291 | [DLSS Super Resolution and DLAA on native DX12](291-dlss.md) | in progress |  |
+| 292 | [DLSS depth and motion from the pre-HUD scene](292-dlss-guides.md) | in progress |  |
+| 293 | [DLSS 5 Neural Rendering](293-dlss-nr.md) | in progress |  |
+| 294 | [DLSS Frame Generation on native Windows DX12](294-dlss-frame-generation.md) | in progress |  |
 | 295 | [DLSS settings and launcher downloads](295-dlss-launcher.md) | in progress |  |
+| 296 | [DLSS race camera and projection jitter](296-dlss-camera.md) | in progress |  |
 | 075 | no file: the portable-core plan was numbered 075 on its branch and merged as 081 | renumbered | see 081 |
 | 113 | no file: the delta-time clock work was numbered 113 on its branch; the mixer's VBLANK time is in 139 | renumbered | see 139 |
 <!-- index:end -->

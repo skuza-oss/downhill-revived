@@ -162,6 +162,9 @@ typedef struct {
     unsigned movie_width, movie_height, movie_capacity;
     unsigned movie_rows;             /* the rows of the movie's picture the movie fills, in its middle */
     int movie_on;
+#ifdef NATIVE_DLSS_CAMERA
+    DhdCamera camera;
+#endif
     uint64_t field;
     double time;                     /* host wall seconds at vsync */
     double due, began, handed;       /* when to present it (0: at once), when its pad was read, when the EE handed it on (kernel.c) */
@@ -1056,6 +1059,8 @@ static uint32_t native_blend(Native *n, uint64_t alpha)
     return 1 | factor[0] << 1 | factor[1] << 6 | op << 11;
 }
 
+static uint64_t native_offset(const Gs *g, unsigned ctxt);
+
 static void native_state(Native *n, Gs *g, unsigned prim, unsigned ctxt)
 {
     /* Initialize on the GS worker, in the same host FP mode as native_set.
@@ -1103,6 +1108,15 @@ static void native_state(Native *n, Gs *g, unsigned prim, unsigned ctxt)
     n->zscale = zpsm == GS_PSMZ32 ? (float)(1.0 / 4294967296.0) : (zpsm & 7) == 1 ? 1.0f / 16777216 : 1.0f / 65536;
     NativeConstants *k = &c->constants;
     k->target[0] = k->target[1] = 2048;
+#ifdef NATIVE_DLSS_CAMERA
+    /* Keep the same XYOFFSET as a mesh for the projection centre even if
+       Native VU is off. Only the display projection needs this on regular draws. */
+    if (n->exact_probe == 1 && ztst >= 2) {
+        uint64_t xy = native_offset(g, ctxt);
+        k->mesh_offset[0] = (float)(xy & 65535);
+        k->mesh_offset[1] = (float)(xy >> 32 & 65535);
+    }
+#endif
     if ((prim & 7) == 6) k->flags |= 1024;   /* a sprite: snap only nearest-filtered draws when upscaled (finding 196) */
     if (prim & 16) native_texture(n, g, ctxt, c);
     /* GS dimensions are powers of two (native_texture); a missing texture uses 1.
@@ -2502,14 +2516,21 @@ static int native_local_copy(Gs *g)
    its depth always share a scale. */
 enum { NATIVE_SCALED_BW = 4 };
 
-/* The size a surface's texture needs, in GS pixels: what the GS worker has claimed, in 64-pixel
-   steps, never less than the texture already has. */
-static void native_wanted(const NativeSurface *s, unsigned want[2])
+static unsigned native_surface_scale(const Native *n, const NativeSurface *s)
 {
+    return s->bw >= NATIVE_SCALED_BW ? n->scale : 1;
+}
+
+/* The size a surface's texture needs, in GS pixels: what the GS worker has claimed, in 64-pixel
+   steps. Retain the texture's capacity at a fixed scale. On a scale change start from the GS
+   claims so repeated resizes cannot multiply spare texture capacity. */
+static void native_wanted(const Native *n, const NativeSurface *s, unsigned want[2])
+{
+    int keep = s->texture && s->scale == native_surface_scale(n, s);
     for (unsigned i = 0; i < 2; i++) {
         unsigned e = (unsigned)s->extent[i];
-        unsigned held = native_scale_gs(s->size[i], s->scale);
-        if (s->texture && held > e) e = held;
+        unsigned held = keep ? native_scale_gs(s->size[i], s->scale) : 0;
+        if (held > e) e = held;
         want[i] = e < 64 ? 64 : e > 2048 ? 2048 : (e + 63) & ~63u;
     }
 }
@@ -2557,14 +2578,28 @@ static int native_wide_43(const Native *n)
 static volatile int native_card_now;
 int gs_native_card(void) { return native_card_now; }
 
+static int native_flat_field(const Native *n, const NativeFrame *f)
+{
+#ifdef DHD_IOS_RENDER
+    /* A field with no new PATH1 packets can still show the previous 3D race picture. */
+    (void)n;
+    return f->flat_limit > 0 && f->path1 < f->flat_limit;
+#else
+    return !f->path1 || (n->wide && f->path1 < f->flat_limit);
+#endif
+}
+
 /* The picture's size in a window of w x h, keeping its shape: DHD_ASPECT's; 4:3 for a card in
    widescreen and for a movie when the shape is wider (a movie is a 4:3 picture, whatever shape the
-   game has). */
-static void native_viewport(const Native *n, unsigned w, unsigned h, float *vw, float *vh)
+   game has). Before scanout, DLSS sizes a pending game field from its own display and card state. */
+static void native_viewport(const Native *n, const NativeFrame *pending, unsigned w, unsigned h, float *vw, float *vh)
 {
-    float aspect = n->aspect < 0 ? (float)n->display_width / n->display_height : n->aspect;
-    if (native_wide_43(n) && (aspect > 4.0f / 3 || aspect == 0)) aspect = 4.0f / 3;
-    if (n->movie_rows && aspect > 4.0f / 3) aspect = 4.0f / 3;
+    float aspect = n->aspect;
+    if (aspect < 0) aspect = pending ? (float)pending->display[5] / pending->display[6]
+                                     : (float)n->display_width / n->display_height;
+    int wide_43 = pending ? n->wide && pending->card_2d && native_flat_field(n, pending) : native_wide_43(n);
+    if (wide_43 && (aspect > 4.0f / 3 || aspect == 0)) aspect = 4.0f / 3;
+    if (!pending && n->movie_rows && aspect > 4.0f / 3) aspect = 4.0f / 3;
     *vw = (float)w, *vh = (float)h;
     if (aspect > 0) {
         if (*vw > *vh * aspect) *vw = floorf(*vh * aspect + 0.5f);
@@ -2578,7 +2613,7 @@ static void native_prepare_surfaces(Native *n, const NativeFrame *f)
 {
     unsigned surfaces = (unsigned)n->surface_count;
     unsigned want[NATIVE_SURFACES][2];
-    for (unsigned i = 0; i < surfaces; i++) native_wanted(&n->surfaces[i], want[i]);
+    for (unsigned i = 0; i < surfaces; i++) native_wanted(n, &n->surfaces[i], want[i]);
     for (int changed = 1, pass = 0; changed && pass < 4; pass++) {
         changed = 0;
         for (unsigned i = 0; i < f->command_count; i++) {
@@ -2601,12 +2636,7 @@ static void native_prepare_surfaces(Native *n, const NativeFrame *f)
    field's VU1 primitives and the limit of its menu state. */
 static void native_note_flat(Native *n, const NativeFrame *f)
 {
-#ifdef DHD_IOS_RENDER
-    /* A field with no new PATH1 packets can still show the previous 3D race picture. */
-    int flat = f->flat_limit > 0 && f->path1 < f->flat_limit;
-#else
-    int flat = !f->path1 || (n->wide && f->path1 < f->flat_limit);
-#endif
+    int flat = native_flat_field(n, f);
     n->flat_fields = flat ? n->flat_fields + 1 : 0;
     native_card_now = n->wide && n->flat_fields >= NATIVE_FLAT_FIELDS;
 #ifdef NATIVE_NO_CARD_MODE
@@ -2642,7 +2672,7 @@ static int native_present_rect(const Native *n, unsigned w, unsigned h, float vi
 {
     float vw, vh;
     int view = gs_native_view - 1, quarter = view >= 0 && view < 4;
-    native_viewport(n, w, h, &vw, &vh);
+    native_viewport(n, NULL, w, h, &vw, &vh);
     float top, height;   /* the cut's rows: the picture's, or the movie's */
     if (n->wide && n->movie_rows && n->movie_rows < n->display_height && !quarter) {
         float part = (float)n->movie_rows / n->display_height, shape = 4.0f / 3 / part;  /* the movie's own */
@@ -3262,6 +3292,14 @@ int gs_gpu_native(const Gs *g)
     return g && g->backend && ((const NativeExact *)g->backend)->native != NULL;
 }
 
+#ifdef NATIVE_DLSS_CAMERA
+void gs_native_camera(Gs *g, const DhdCamera *camera)
+{
+    Native *n = ((NativeExact *)g->backend)->native;
+    n->recording->camera = *camera;
+}
+#endif
+
 void gs_native_vsync(Gs *g, unsigned *width, unsigned *height, int resize)
 {
     double due, began, handed;
@@ -3631,6 +3669,11 @@ static void native_install(Gs *g, NativeExact *exact, Native *n, const char *api
     g->read_image = native_colour_read;
     const char *exact_probe = getenv("DHD_EXACT_PROBE");
     n->exact_probe = exact_probe ? atoi(exact_probe) : 0;
+#ifdef NATIVE_DLSS_CAMERA
+    /* The game must never read jittered depth. Select the unshifted probe
+       before the VU chooses whether to emit its matching shadow packets. */
+    if (dhd_dlss_active()) n->exact_probe = 1;
+#endif
     gs_mesh_hook = native_mesh;   /* DHD_NATIVE_VU1 (port/hle/vu1_mesh.inc, finding 164) */
     /* none where the GPU can't draw meshes (the renderer said why; Native VU, finding 194) */
     __atomic_store_n(&gs_mesh_mode, !n->indexed || !dhdr_native_meshes() ? 0 : n->exact_probe ? 2 : 1, __ATOMIC_RELAXED);

@@ -27,6 +27,8 @@ typedef Rust NativeExact;
 #if defined(_WIN32) && !defined(DHD_GS_TEST_BUILD)
 #include "../render/include/reflex.h"
 #define NATIVE_REFLEX
+#include "../render/include/dlss_camera.h"
+#define NATIVE_DLSS_CAMERA
 #endif
 #define NATIVE_WINDOW "window"
 #include "gpu_rust_shared.inc"   /* native_core.inc, native_snapshot.inc, the shared glue */

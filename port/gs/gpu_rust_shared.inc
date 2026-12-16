@@ -19,7 +19,6 @@
    browser's device asks for its adapter's largest (WebGPU guarantees 8192). native_scale_hold
    lowers the scale to what the device takes. A size it refuses anyway fails in dhdr_native_surface
    with a log line, keeping the old texture. */
-#define NATIVE_SCALE_MAX 8u
 #define NATIVE_SURFACE_MAX 2048u
 /* NATIVE_PHONE_SCALE_MAX, the phones' limit (6x), shared with the phone launchers */
 #include "../render/include/dhd_limits.h"
@@ -45,6 +44,7 @@ typedef DhdrTexture *NativeView;   /* a replacement: a texture pack's or the sha
     int present_failed;                /* dhdr_native_present failed: no more presents */ \
     unsigned scale_limit;              /* the largest scale this device takes (native_scale_hold) */ \
     unsigned scale_asked;              /* DHD_SCALE before that limit (0: the window's match) */ \
+    unsigned scale_dlss;               /* automatic request before the device limit, 0 for DHD_SCALE */ \
     int scale_reason;                  /* NATIVE_SCALE_*: what holds the limit below NATIVE_SCALE_MAX */ \
     uint64_t scale_memory;             /* the memory native_scale_hold counted (bytes; 0: unknown) */ \
     NATIVE_GPU_SIDE
@@ -131,9 +131,11 @@ static void native_texture_release(NativeTexture *t)
    any, stays. */
 static int native_surface_resources(Native *n, NativeSurface *s, const unsigned want[2])
 {
-    if (!s->scale) s->scale = s->bw >= NATIVE_SCALED_BW ? n->scale : 1;
-    unsigned w = native_scale_px(want[0], s->scale), h = native_scale_px(want[1], s->scale);
-    if (s->texture && s->size[0] >= w && s->size[1] >= h) return 1;
+    unsigned scale = native_surface_scale(n, s);
+    unsigned w = native_scale_px(want[0], scale), h = native_scale_px(want[1], scale);
+    /* Rust also needs a changed scale when the existing texture is large enough. */
+    if (s->texture && s->scale == scale && s->size[0] >= w && s->size[1] >= h) return 1;
+    s->scale = scale;
     uint32_t size[2] = {0, 0};
     if (!dhdr_native_surface(n->r, (uint32_t)(s - n->surfaces), s->scale, w, h, s->depth, size)) return s->texture != 0;
     s->size[0] = size[0]; s->size[1] = size[1];
@@ -166,13 +168,14 @@ static volatile unsigned native_scale_now[2];
 
 /* dhd.log's line for the scale the pictures are drawn at, once native_picture knows it: the scale,
    ", capped" when it is less than the one asked for (wanted), what was asked (DHD_SCALE's number or
-   the window's match), what this device allows and why. Once a run (the browser: again after each
-   change of the setting). The launcher reads it from the last run's dhd.log to say what the GPU
+   the window's match, or DLSS), what this device allows and why. Logged when the request changes.
+   The launcher reads it from the last run's dhd.log to say what the GPU
    allows (port/launcher/src-tauri/src/scale.rs): keep its words. */
 static void native_scale_report(Native *n, unsigned wanted, const char *window)
 {
     char asked[64], why[192] = "", text[16], used[16];
-    if (n->scale_asked) snprintf(asked, sizeof asked, "%sx asked", native_scale_text(n->scale_asked, text));
+    if (n->scale_dlss) snprintf(asked, sizeof asked, "DLSS%s", window);
+    else if (n->scale_asked) snprintf(asked, sizeof asked, "%sx asked", native_scale_text(n->scale_asked, text));
     else snprintf(asked, sizeof asked, "%s asked%s", NATIVE_WINDOW, window);
     if (n->scale_reason == NATIVE_SCALE_MEMORY) {
         /* (the limit is whole, at least 4: a fractional scale is never over it) */
@@ -189,6 +192,54 @@ static void native_scale_report(Native *n, unsigned wanted, const char *window)
             native_scale_quarters(n->scale) < native_scale_quarters(wanted) ? ", capped" : "", asked, n->scale_limit, why);
 }
 
+#if defined(_WIN32) && !defined(DHD_GS_TEST_BUILD)
+extern uint32_t dhd_dlss_render_size(uint32_t output_width, uint32_t output_height, uint32_t axis);
+
+/* The device is installed in gs_gpu_init, but the window arrives later in gs_gpu_surface.
+   Query the fitted game picture here, before its frame and Z buffers are prepared. Movies,
+   blank fields and a minimised window have no new game viewport to size against. */
+static unsigned native_dlss_scale(Native *n, const NativeFrame *f, char *words, size_t size)
+{
+    if (!dhd_dlss_active()) return 0;
+    if (f->movie_on || f->display_surface < 0 || !f->display[5] || !f->display[6]) return n->scale_dlss;
+    unsigned w, h;
+    window_size(&n->exact->window, &w, &h);
+    if (!w || !h) return n->scale_dlss;
+    float vw, vh;
+    native_viewport(n, f, w, h, &vw, &vh);
+    unsigned out_w = (unsigned)vw, out_h = (unsigned)vh;
+    /* Rust reconstructs native_present_rect's full extent before the split-screen crop. */
+    int view = gs_native_view;
+    if (view >= 1 && view <= 4) out_w *= 2, out_h *= 2;
+    if (out_w > 8192 || out_h > 8192) return 0;  /* dlss::reconstruct's output limit */
+    unsigned input_w = dhd_dlss_render_size(out_w, out_h, 0);
+    unsigned input_h = dhd_dlss_render_size(out_w, out_h, 1);
+    unsigned wanted = native_scale_cover(f->display[5], f->display[6], input_w, input_h);
+    if (wanted && wanted != n->scale_dlss)
+        snprintf(words, size, " (input %ux%u, output %ux%u)", input_w, input_h, out_w, out_h);
+    return wanted;
+}
+#endif
+
+static void native_select_scale(Native *n, const NativeFrame *f)
+{
+    char window[48] = "";
+    unsigned dlss = 0;
+#if defined(_WIN32) && !defined(DHD_GS_TEST_BUILD)
+    dlss = native_dlss_scale(n, f, window, sizeof window);
+#endif
+    if (n->scale && dlss == n->scale_dlss) return;
+    unsigned wanted = dlss ? dlss : n->scale_asked;
+    unsigned scale = dlss ? dlss : n->scale_setting;
+    if (!scale) scale = native_match_window(n, f, &wanted, window, sizeof window);
+    if (native_scale_quarters(scale) > n->scale_limit * 4u) scale = n->scale_limit;
+    n->scale_dlss = dlss;
+    n->scale = scale;
+    native_scale_report(n, wanted, window);
+    native_scale_now[1] = wanted;
+    native_scale_now[0] = scale;
+}
+
 /* One picture: the field's commands (with these vertices) drawn and scanned out, then
    native_present (x64: presented at once; the browser: shown by the web_present that follows). */
 static void native_picture(Native *n, NativeFrame *f, const NativeVertex *vertices, float t)
@@ -201,14 +252,7 @@ static void native_picture(Native *n, NativeFrame *f, const NativeVertex *vertic
     n->wide = f->output_aspect > 0 ? (float)f->output_aspect : 0;
     n->aspect = f->output_aspect < 0 ? 0 : n->wide ? n->wide : 4.0f / 3;
 #endif
-    if (!n->scale) {
-        unsigned wanted = n->scale_asked;
-        char window[48] = "";
-        n->scale = n->scale_setting ? n->scale_setting : native_match_window(n, f, &wanted, window, sizeof window);
-        native_scale_report(n, wanted, window);
-        native_scale_now[1] = wanted;
-        native_scale_now[0] = n->scale;
-    }
+    native_select_scale(n, f);
     double rs = native_rstat_start();
     native_prepare_surfaces(n, f);
     double prepared = spikes ? host_wall_seconds() : 0;
@@ -221,6 +265,11 @@ static void native_picture(Native *n, NativeFrame *f, const NativeVertex *vertic
     DhdrPictureResult r;
     memset(&r, 0, sizeof r);
     int shown = 0;
+#ifdef NATIVE_DLSS_CAMERA
+    /* Only a supported viewport has a DLSS scale. Never shift geometry
+       if native depth can reach the game, including during startup. */
+    if (n->scale_dlss && n->exact_probe == 1) dhd_dlss_camera_submit(f->field, &f->camera);
+#endif
     /* An indexed field's draws are ranges of its indices (native_core.inc's Native indexed). */
     int drawn = n->indexed ? dhdr_native_picture_indexed(n->r, picture, f->indices, f->index_count, &r)
                            : dhdr_native_picture(n->r, picture, &r);

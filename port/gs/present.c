@@ -3,6 +3,7 @@
    (gpu.h, the Rust renderer) presents it on its surface on the window. */
 #ifdef _WIN32
 #include <windows.h>
+#include "../render/include/dlss_camera.h"
 #endif
 /* The window is SDL's (W11), on every platform. It is made and driven on the SDL thread, the
    process's main thread (host/sdl_host.c): its events come there, and its calls go there through
@@ -1073,7 +1074,11 @@ typedef struct {
     double due, began, handed;  /* pacing_handed */
     double output_aspect;
     int32_t resize, flat_limit, card_2d;
+#ifdef _WIN32
+    DhdCamera camera;
+#endif
 } PresentMark;
+_Static_assert(sizeof(PresentMark) <= 64 * 4, "graphics_queue.c MARK_WORDS");
 
 /* The GS owner, once the drawing queued before the picture has run. */
 static void present_marked(const void *payload)
@@ -1082,6 +1087,9 @@ static void present_marked(const void *payload)
     unsigned width, height;
     memcpy(&m, payload, sizeof m);
     present_registers(m.mmio);
+#ifdef _WIN32
+    gs_native_camera(&gs, &m.camera);
+#endif
     gs_native_movie(&gs, NULL, 0, 0, 0);
     gs_native_vsync_handed(&gs, &width, &height, m.resize, m.due, m.began, m.handed, m.flat_limit, m.card_2d, m.output_aspect);
 }
@@ -1125,6 +1133,9 @@ void gs_vsync(void)
             m.resize = resize_pending, m.flat_limit = host_widescreen_flat_limit();
             m.output_aspect = host_widescreen_aspect();
             m.card_2d = host_widescreen_card_drawn();
+#ifdef _WIN32
+            m.camera = host_dlss_camera();
+#endif
             resize_pending = 0;
             graphics_present_marked = present_marked;
             graphics_present(&m, sizeof m);
@@ -1137,6 +1148,10 @@ void gs_vsync(void)
     int gpu_frame = 1;
     if (gs_gpu_native(&gs)) {
         /* The native renderer's thread draws and presents; capture waits for its picture. */
+#ifdef _WIN32
+        DhdCamera camera = host_dlss_camera();
+        gs_native_camera(&gs, &camera);
+#endif
         gs_native_movie(&gs, movie, movie_width, movie_height, movie_rows);
         gs_native_vsync(&gs, &width, &height, resize_pending);
         resize_pending = 0;

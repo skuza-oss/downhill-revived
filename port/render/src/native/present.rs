@@ -227,11 +227,13 @@ impl Native {
         let warp_scene = self.hud.scene().is_some();
         #[cfg(all(windows, feature = "native"))]
         let warp = warp_scene && crate::reflex::will_warp();
+        #[cfg(all(windows, feature = "native"))]
+        let reconstruct = warp_scene && crate::dlss::hud_wanted();
         #[cfg(not(all(windows, feature = "native")))]
-        let (warp_scene, warp) = (false, false);
+        let (warp_scene, warp, reconstruct) = (false, false, false);
         // At an exact nearest-sample tie the direct and copied pictures can select different
         // rows. Keep Sharp on the copy while Warp has a HUD scene, even on straight frames.
-        let use_display = r.fill != 0 || warp || (warp_scene && self.presenter.point);
+        let use_display = r.fill != 0 || reconstruct || warp || (warp_scene && self.presenter.point);
         let direct = if use_display { None } else {
             self.display.direct().map(|d| (d.view.clone(), d.map, d.doubled))
         };
@@ -272,15 +274,34 @@ impl Native {
             self.display.materialize(gpu, &mut encoder, &o, &objects.uniform_layout);
         }
         #[cfg(all(windows, feature = "native"))]
-        let display = if warp {
-            // NGX submits a separate DX12 list. Finish direct scanout before it reads the picture.
-            if copy_first {
-                crate::startup::submit(&gpu.queue, [encoder.finish()]);
-                encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("warped present") });
+        let (display, reconstructed) = {
+            let source = self.display.texture().zip(self.hud.scene());
+            // rect is the picture's extent before scissoring, in window pixels.
+            // It excludes letterbox bars and preserves the game's own framing.
+            let output = [r.rect[2].round() as u32, r.rect[3].round() as u32];
+            let picture = source.filter(|_| reconstruct).and_then(|(src, scene)| {
+                crate::dlss::reconstruct(gpu, &mut encoder, src, scene, &self.hud, output, p.point)
+            });
+            if picture.is_none() && crate::dlss::fg::enabled() {
+                crate::dlss::fg::no_frame();
             }
-            self.display.texture().zip(self.hud.scene())
-                .and_then(|(src, scene)| crate::reflex::warp(gpu, &mut encoder, src, scene)).unwrap_or(display)
-        } else { display };
+            // Generated frames share Streamline's unwarped camera. Applying
+            // late yaw only to real frames would alternate the two views.
+            let result = if warp && !crate::dlss::fg::running() {
+                // NGX submits a separate DX12 list. Finish scanout and any
+                // reconstructed HUD first, then warp only the matching scene.
+                if copy_first || picture.is_some() {
+                    crate::dlss::submit(gpu, &mut encoder);
+                }
+                picture.as_ref().map(|p| (&p.full, &p.scene)).or(source)
+                    .and_then(|(src, scene)| crate::reflex::warp(gpu, &mut encoder, src, scene))
+            } else { None };
+            let view = result.or_else(|| picture.as_ref().map(|p| p.full.create_view(&Default::default())));
+            (view.unwrap_or(display), picture.is_some())
+        };
+        #[cfg(not(all(windows, feature = "native")))]
+        #[cfg(feature = "native")]
+        let reconstructed = false;
         let cut = scissor(r.cut, w, h);
         // The fill only where the picture leaves some of the frame uncovered.
         let fill = r.fill != 0 && cut.is_some_and(|c| c != (0, 0, w, h));
@@ -344,7 +365,9 @@ impl Native {
             pass.draw(0..3, 0..1);
         }
         #[cfg(feature = "native")]
-        let aa = p.aa.prepare(gpu, w, h, surface.format());
+        // DLSS and DLAA already resolve edges. Keep the player's spatial AA
+        // on menus, missing guides, unsupported hardware and runtime failures.
+        let aa = if reconstructed { None } else { p.aa.prepare(gpu, w, h, surface.format()) };
         #[cfg(feature = "native")]
         let picture = aa.map_or(&target, |filter| &filter.color);
         #[cfg(not(feature = "native"))]

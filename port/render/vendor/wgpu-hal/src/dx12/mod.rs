@@ -541,6 +541,7 @@ impl Instance {
         let visual = unsafe { DirectComposition::IDCompositionVisual::from_raw_borrowed(&visual) }
             .expect("COM pointer should not be NULL");
         Surface {
+            presentation_factory: RwLock::new(None),
             factory: self.factory.clone(),
             factory_media: self.factory_media.clone(),
             target: SurfaceTarget::Visual(visual.to_owned()),
@@ -559,6 +560,7 @@ impl Instance {
         // Or we make all these types owned, require an ownership transition, and replace SurfaceTargetUnsafe with SurfaceTarget.
         let surface_handle = Foundation::HANDLE(surface_handle);
         Surface {
+            presentation_factory: RwLock::new(None),
             factory: self.factory.clone(),
             factory_media: self.factory_media.clone(),
             target: SurfaceTarget::SurfaceHandle(surface_handle),
@@ -576,6 +578,7 @@ impl Instance {
             unsafe { types::ISwapChainPanelNative::from_raw_borrowed(&swap_chain_panel) }
                 .expect("COM pointer should not be NULL");
         Surface {
+            presentation_factory: RwLock::new(None),
             factory: self.factory.clone(),
             factory_media: self.factory_media.clone(),
             target: SurfaceTarget::SwapChainPanel(swap_chain_panel.to_owned()),
@@ -618,6 +621,8 @@ enum SurfaceTarget {
 }
 
 pub struct Surface {
+    // Downhill Revived: optional Streamline factory for this window's swap chain only.
+    presentation_factory: RwLock<Option<Dxgi::IDXGIFactory2>>,
     factory: DxgiFactory,
     factory_media: Option<Dxgi::IDXGIFactoryMedia>,
     target: SurfaceTarget,
@@ -630,6 +635,23 @@ unsafe impl Send for Surface {}
 unsafe impl Sync for Surface {}
 
 impl Surface {
+    /// Downhill Revived: install a proxy for this HWND before first configuration.
+    /// A failed proxy creation falls back to the original factory below.
+    ///
+    /// # Safety
+    /// The proxy must wrap this instance's factory and outlive its swap chain.
+    pub unsafe fn set_presentation_factory(&self, factory: Dxgi::IDXGIFactory2) -> bool {
+        if !matches!(self.target, SurfaceTarget::WndHandle(_)) || self.swap_chain.read().is_some() {
+            return false;
+        }
+        *self.presentation_factory.write() = Some(factory);
+        true
+    }
+
+    pub fn has_presentation_factory(&self) -> bool {
+        self.presentation_factory.read().is_some()
+    }
+
     pub fn swap_chain(&self) -> Option<Dxgi::IDXGISwapChain3> {
         Some(self.swap_chain.read().as_ref()?.raw.clone())
     }
@@ -1408,14 +1430,19 @@ impl crate::Surface for Surface {
                     }
                     SurfaceTarget::WndHandle(hwnd) => {
                         profiling::scope!("IDXGIFactory2::CreateSwapChainForHwnd");
-                        unsafe {
-                            self.factory.CreateSwapChainForHwnd(
-                                &device.present_queue,
-                                hwnd,
-                                &desc,
-                                None,
-                                None,
-                            )
+                        // Downhill Revived: retain the system factory for error recovery.
+                        let create = |factory: &Dxgi::IDXGIFactory2| unsafe {
+                            factory.CreateSwapChainForHwnd(&device.present_queue, hwnd, &desc, None, None)
+                        };
+                        let mut proxy = self.presentation_factory.write();
+                        if let Some(factory) = proxy.as_ref() {
+                            create(factory).or_else(|err| {
+                                log::warn!("Presentation proxy refused the swap chain: {err}");
+                                *proxy = None;
+                                create(&self.factory)
+                            })
+                        } else {
+                            create(&self.factory)
                         }
                     }
                 };

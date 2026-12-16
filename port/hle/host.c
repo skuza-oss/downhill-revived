@@ -1982,6 +1982,28 @@ void input_latency_presented(void)
 void host_pacing_config(double period, uint64_t field) { pacing_period=display_period(period); pacing_field=field; }
 #ifdef _WIN32
 #include "../render/include/reflex.h"
+#include "../render/include/dlss_camera.h"
+
+/* Read view zero once on the EE thread. 0023CB00 stores -eye and the three
+   rows of 0023D460. 00222170's first projection is the one sent to the GS,
+   including the widescreen correction and the actual reversed Z coefficients. */
+DhdCamera host_dlss_camera(void)
+{
+    DhdCamera c = {0};
+    const uint32_t base = 0x08000000u;
+    if (!dhd_dlss_active() || *(int *)GUEST(base + 0x29DED8) != 9 ||
+        *(int *)GUEST(base + 0x43F348) != 3 || *(int *)GUEST(base + 0x4B2828) != 1)
+        return c;
+    const float *r = GUEST(base + 0x528390), *p = GUEST(base + 0x75AA70);
+    if (p[14] != 1 || p[15] != 0) return c;  /* perspective only */
+    memcpy(c.neg_position, GUEST(base + 0x528380), sizeof c.neg_position);
+    memcpy(c.right, r, sizeof c.right);
+    memcpy(c.down, r + 4, sizeof c.down);
+    memcpy(c.forward, r + 8, sizeof c.forward);
+    c.fx = p[0]; c.fy = p[5]; c.cx = p[2]; c.cy = p[6];
+    c.depth_a = p[10]; c.depth_b = p[11];
+    return c;
+}
 #endif
 
 void host_pacing_wait(void)

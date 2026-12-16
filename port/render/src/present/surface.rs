@@ -104,6 +104,13 @@ fn handle(value: u64, what: &str) -> Result<std::ptr::NonNull<std::ffi::c_void>,
 /// 2 mailbox, 3 fifo, 4 fifo-relaxed.
 pub static PRESENT_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
+#[cfg(all(windows, feature = "native"))]
+impl Drop for Surface {
+    fn drop(&mut self) {
+        crate::dlss::fg::detach();
+    }
+}
+
 impl Surface {
     pub const KINDS: &'static [u32] = PLATFORM_KINDS;
 
@@ -193,6 +200,8 @@ impl Surface {
         } else {
             wgpu::PresentMode::Fifo
         };
+        #[cfg(all(windows, feature = "native"))]
+        crate::dlss::fg::attach(gpu, &surface, present_mode);
         PRESENT_MODE.store(match present_mode {
             wgpu::PresentMode::Immediate => 1,
             wgpu::PresentMode::Mailbox => 2,
@@ -238,6 +247,8 @@ impl Surface {
         let _startup = crate::startup::step("surface configure");
         let max = self.gpu.device.limits().max_texture_dimension_2d;
         let (width, height) = (width.min(max), height.min(max));
+        #[cfg(all(windows, feature = "native"))]
+        crate::dlss::fg::no_frame();
         self.surface.configure(&self.gpu.device, &wgpu::SurfaceConfiguration {
             usage: self.usage,
             format: self.format,
@@ -248,6 +259,8 @@ impl Surface {
             alpha_mode: self.alpha_mode,
             view_formats: vec![],
         });
+        #[cfg(all(windows, feature = "native"))]
+        crate::dlss::fg::configured(&self.surface, width, height);
         self.width = width;
         self.height = height;
     }
@@ -416,7 +429,11 @@ impl Surface {
             {
                 let _startup = crate::startup::step("surface present");
                 let _loss = crate::loss_context::operation(crate::loss_context::Call::Present);
+                #[cfg(all(windows, feature = "native"))]
+                crate::dlss::fg::before_present();
                 frame.present();
+                #[cfg(all(windows, feature = "native"))]
+                crate::dlss::fg::presented();
             }
             crate::startup::presented();
         }

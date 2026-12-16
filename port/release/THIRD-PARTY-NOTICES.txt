@@ -4,10 +4,19 @@ Third-party notices for Downhill Revived (dhd.exe, DownhillRevived.exe)
 Downhill Revived is licensed under the GNU General Public License, version 3 or (at your option)
 any later version (LICENSE.txt). It contains or is derived from the following third-party work.
 
-VODKA and tomk134/vodka-fw, GPL-3.0-or-later
+VODKA (https://github.com/skuza-oss/vodka) and tomk134/vodka-fw, GPL-3.0-or-later
   The NVAPI and NGX bindings in port/render/src/reflex adapt VODKA larp-gpu's reflex.rs,
-  dlss.rs and framewarp.rs, including work by tomk134. The optional NVIDIA runtime is
-  downloaded separately and is not included in the game.
+  dlss.rs and framewarp.rs, including work by tomk134. The DLSS integration in
+  port/render/src/dlss adapts VODKA larp-gpu (revision d494eb0), including
+  larp-gpu/src/dlss.rs and larp-gpu/src/dlss/nr.rs for Super Resolution, DLAA and
+  Neural Rendering, and larp-gpu/src/streamline.rs for Frame Generation.
+  For Neural Rendering, VODKA credits bangforyourbuck-sudo, somacoder, Git-Uzair, morphberry,
+  Giuseppe Barchetta and Jx275.
+
+NVIDIA runtime files
+  The optional NVIDIA DLLs for Frame Warp, DLSS and Streamline are distributed separately
+  under their own terms. The launcher downloads them on demand and verifies their SHA-256
+  hashes. The game package does not include these DLLs.
 
 PCSX2 (https://github.com/PCSX2/pcsx2), GPL-3.0-or-later, Copyright PCSX2 Dev Team
   The GS memory block and page layouts in port/gs/memory.c follow PCSX2's GSLocalMemory and

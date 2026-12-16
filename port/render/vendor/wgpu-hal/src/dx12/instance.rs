@@ -148,6 +148,7 @@ impl crate::Instance for super::Instance {
                 };
 
                 Ok(super::Surface {
+                    presentation_factory: RwLock::new(None),
                     factory: self.factory.clone(),
                     factory_media: self.factory_media.clone(),
                     target,

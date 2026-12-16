@@ -512,7 +512,12 @@ pub fn init(o: &DeviceOptions) -> bool {
 pub fn install(g: Gpu) -> bool {
     let installed = GPU.set(g).is_ok();
     #[cfg(all(windows, feature = "native"))]
-    if installed { crate::reflex::init(GPU.get().unwrap()); }
+    if installed {
+        let gpu = GPU.get().unwrap();
+        // Streamline must see its model folders before any other NGX feature starts.
+        crate::dlss::fg::init(gpu);
+        crate::reflex::init(gpu);
+    }
     installed
 }
 

@@ -56,6 +56,8 @@ fn scale_unit() -> u32 { return select(1u, 4u, scale_quarters()); }
 struct Native {
     target_size: vec2<f32>, flags: u32, atst: u32,
     aref: u32, alpha_scale: f32, texa_alpha: f32, scale: u32,
+    // Unused fourth lanes of fog and mesh_fog carry a scene-only NDC
+    // offset (finding 296). Both are zero on ordinary draws and the HUD.
     fog: vec4<f32>,
     tex_offset: vec2<i32>, tex_size: vec2<u32>,
     wrap: vec4<u32>,
@@ -121,6 +123,8 @@ fn native_vertex(@location(0) position_in: vec3<f32>, @location(1) stqf: vec4<f3
     let snap = ((nat.flags & 1024u) != 0u) & ((nat.flags & 32u) == 0u) & ((nat.scale & 255u) > scale_unit());
     let position = select(position_in, vec3<f32>(ceil(position_in.xy - 0.5), position_in.z), snap);
     o.position = vec4<f32>(position.xy / nat.target_size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), position.z, 1.0);
+    o.position.x += nat.fog.w;
+    o.position.y += nat.mesh_fog.w;
     o.stqf = stqf;
     o.color = vec4<f32>(color);
     return o;
@@ -168,6 +172,9 @@ fn native_mesh_vertex(@location(0) clip: vec4<f32>, @location(1) uvq: vec3<f32>,
     let projected = vec4<f32>(at / nat.target_size * vec2<f32>(2.0, -2.0) + vec2<f32>(-clip.w, clip.w),
                               clip.z * nat.mesh_offset.w, clip.w);
     o.position = select(projected, placed, inside);
+    // Shift after GS snapping and before the homogeneous divide, both paths.
+    o.position.x += nat.fog.w * clip.w;
+    o.position.y += nat.mesh_fog.w * clip.w;
     return o;
 }
 

@@ -40,6 +40,7 @@ pub(crate) type EvaluateFeature = unsafe extern "C" fn(
     progress: *const c_void,
 ) -> u32;
 pub(crate) type ReleaseFeature = unsafe extern "C" fn(handle: *mut c_void) -> u32;
+type Shutdown = unsafe extern "C" fn(device: *mut c_void) -> u32;
 type LogCallback = unsafe extern "C" fn(message: *const u8, level: u32, feature: i32);
 
 /// `NVSDK_NGX_FeatureCommonInfo`.
@@ -164,6 +165,11 @@ impl Map {
         succeeded(result).then_some(out)
     }
 
+    pub(crate) fn get_i32(&self, name: &std::ffi::CStr) -> Option<i32> {
+        // Get overloads follow the eight Set overloads in the same order.
+        self.get(self.layout.set_i32 + 8, name).map(|v| v as i32)
+    }
+
     pub(crate) fn get_u32(&self, name: &std::ffi::CStr) -> Option<u32> {
         self.get(self.layout.get_u32, name).map(|v| v as u32)
     }
@@ -242,7 +248,6 @@ fn core() -> Option<usize> {
 }
 
 struct Engine {
-    _file: std::fs::File,
     map: Map,
     create: CreateFeature,
     evaluate: EvaluateFeature,
@@ -277,34 +282,104 @@ unsafe extern "C" fn diagnostic(message: *const u8, _: u32, _: i32) {
     }
 }
 
-fn open(device: usize) -> Result<Engine, String> {
-    use std::io::Read;
+/// One NGX project per process device. Register the verified search paths together:
+/// initialization of one feature must not hide the other's path from the driver.
+pub(crate) struct Core {
+    _files: Vec<std::fs::File>,
+    device: usize,
+    shutdown: Shutdown,
+    layout: Layout,
+    allocate: GetParams,
+    pub(crate) destroy: DestroyParams,
+    pub(crate) create: CreateFeature,
+    pub(crate) evaluate: EvaluateFeature,
+    pub(crate) release: ReleaseFeature,
+    pub(crate) capabilities: GetParams,
+    pub(crate) sr: bool,
+    pub(crate) nr: bool,
+    warp: bool,
+}
+
+impl Core {
+    pub(crate) fn map(&self, allocate: GetParams) -> Option<Map> {
+        let mut params = null_mut();
+        // SAFETY: both AllocateParameters and GetCapabilityParameters take this out pointer.
+        let result = unsafe { allocate(&mut params) };
+        (succeeded(result) && !params.is_null()).then_some(Map {
+            params,
+            layout: self.layout,
+        })
+    }
+
+    pub(crate) fn parameters(&self) -> Option<Map> {
+        self.map(self.allocate)
+    }
+}
+
+static CORE: std::sync::OnceLock<Result<Core, String>> = std::sync::OnceLock::new();
+
+pub(crate) fn shared(device: usize, sr: bool, warp: bool) -> Result<&'static Core, String> {
+    CORE.get_or_init(|| load_core(device, sr, warp))
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+fn load_core(device: usize, sr: bool, warp: bool) -> Result<Core, String> {
     let data = std::env::var_os("DHD_DATA_DIR")
         .map(PathBuf::from)
         .unwrap_or_default();
-    // Preserve the normal Win32 spelling used by NGX's plugin search.
-    let dll = std::path::absolute(data.join(dhd_settings::WARP_DLL)).map_err(|e| e.to_string())?;
-    if !dll.is_file() {
-        return Err("missing runtime, use Play in the launcher".into());
-    }
-    // Hold a read-only sharing lock through delayed feature creation.
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(1)
-        .open(&dll)
-        .map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    (&file)
-        .take(1024 * 1024)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>()
-        != dhd_settings::WARP_SHA256
-    {
-        return Err("incorrect runtime hash".into());
+    let mut files = Vec::new();
+    let mut paths = Vec::new();
+    let mut verify = |relative: PathBuf, hash: &str| -> bool {
+        let Ok(dll) = std::path::absolute(data.join(relative)) else {
+            return false;
+        };
+        // Retain read-only sharing locks through deferred feature creation.
+        let Ok(mut file) = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&dll)
+        else {
+            return false;
+        };
+        let mut digest = Sha256::new();
+        let mut chunk = [0u8; 32768];
+        loop {
+            match std::io::Read::read(&mut file, &mut chunk) {
+                Ok(0) => break,
+                Ok(n) => digest.update(&chunk[..n]),
+                Err(_) => return false,
+            }
+        }
+        if digest
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+            != hash
+        {
+            return false;
+        }
+        let Some(dir) = dll.parent() else {
+            return false;
+        };
+        if !paths.iter().any(|d| d == dir) {
+            paths.push(dir.to_owned());
+        }
+        files.push(file);
+        true
+    };
+    let warp = warp && verify(dhd_settings::WARP_DLL.into(), dhd_settings::WARP_SHA256);
+    let dlss = PathBuf::from("dlss");
+    let sr = sr && verify(dlss.join(dhd_settings::DLSS_DLL), dhd_settings::DLSS_SHA256);
+    let nr = sr
+        && std::env::var("DHD_DLSS_NR").as_deref() == Ok("1")
+        && verify(
+            dlss.join(dhd_settings::DLSS_NR_DLL),
+            dhd_settings::DLSS_NR_SHA256,
+        );
+    if paths.is_empty() {
+        return Err("missing or unverified runtime, use Play in the launcher".into());
     }
     let module = core().ok_or("no NVIDIA NGX driver core")?;
     macro_rules! export {
@@ -322,14 +397,22 @@ fn open(device: usize) -> Result<Engine, String> {
     let init = export!("Init_ProjectID", InitProjectId);
     let allocate = export!("AllocateParameters", GetParams);
     let destroy = export!("DestroyParameters", DestroyParams);
+    let capabilities = export!("GetCapabilityParameters", GetParams);
     let create = export!("CreateFeature", CreateFeature);
     let evaluate = export!("EvaluateFeature", EvaluateFeature);
     let release = export!("ReleaseFeature", ReleaseFeature);
+    let shutdown = export!("Shutdown1", Shutdown);
     // NGX retains search paths beyond init. One context per process device.
-    let dir = Box::leak(wide(dll.parent().unwrap()).into_boxed_slice());
+    let paths = Box::leak(
+        paths
+            .iter()
+            .map(|path| Box::leak(wide(path).into_boxed_slice()).as_ptr())
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    );
     let info = Box::leak(Box::new(CommonInfo {
-        paths: Box::leak(Box::new(dir.as_ptr())),
-        path_count: 1,
+        paths: paths.as_ptr(),
+        path_count: paths.len() as u32,
         internal: null_mut(),
         log: std::env::var_os("DHD_NGX_LOG").map(|_| diagnostic as LogCallback),
         log_level: u32::from(std::env::var_os("DHD_NGX_LOG").is_some()),
@@ -340,7 +423,7 @@ fn open(device: usize) -> Result<Engine, String> {
             c"28f0658a-bbaa-4978-8d65-a959828834f1".as_ptr().cast(),
             0,
             c"1.0".as_ptr().cast(),
-            dir.as_ptr(),
+            paths[0],
             device as _,
             0x15,
             info,
@@ -349,26 +432,91 @@ fn open(device: usize) -> Result<Engine, String> {
     if !succeeded(result) {
         return Err(format!("NGX init {result:#x}"));
     }
-    let layout = probe(allocate, destroy).ok_or("unknown NGX parameter layout")?;
-    let mut params = null_mut();
-    if !succeeded(unsafe { allocate(&mut params) }) || params.is_null() {
-        return Err("no NGX parameters".into());
-    }
-    log(&format!(
-        "Frame Warp: verified 310.7, NGX ready ({})",
-        layout.name
-    ));
-    Ok(Engine {
-        _file: file,
-        map: Map { params, layout },
+    let Some(layout) = probe(allocate, destroy) else {
+        // SAFETY: Init succeeded but no client can use this layout.
+        unsafe { shutdown(device as _) };
+        return Err("unknown NGX parameter layout".into());
+    };
+    Ok(Core {
+        _files: files,
+        device,
+        shutdown,
+        layout,
+        allocate,
+        destroy,
+        capabilities,
         create,
         evaluate,
         release,
+        sr,
+        nr,
+        warp,
+    })
+}
+
+fn open(device: usize) -> Result<Engine, String> {
+    let core = shared(device, false, true)?;
+    if !core.warp {
+        return Err("missing or unverified runtime, use Play in the launcher".into());
+    }
+    let map = core.parameters().ok_or("no NGX parameters")?;
+    log(&format!(
+        "Frame Warp: verified 310.7, NGX ready ({})",
+        core.layout.name
+    ));
+    Ok(Engine {
+        map,
+        create: core.create,
+        evaluate: core.evaluate,
+        release: core.release,
         handle: null_mut(),
         images: None,
         count: 0,
         failed: false,
     })
+}
+
+/// The host has stopped its render thread. Release features before shutting
+/// down NGX, while the original D3D device and the driver plugins are live.
+pub(crate) fn shutdown(gpu: &Gpu) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static CLOSED: AtomicBool = AtomicBool::new(false);
+    let Some(Ok(core)) = CORE.get() else { return };
+    if CLOSED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    if crate::dlss::fg::enabled() {
+        crate::dlss::fg::no_frame();
+    }
+    if gpu.device.poll(wgpu::PollType::wait_indefinitely()).is_err() {
+        log("NGX: device unavailable during shutdown");
+        return;
+    }
+    if let Some(engine) = ENGINE.lock().unwrap().take() {
+        // SAFETY: the queue is idle and this map and handle belong to Warp.
+        unsafe {
+            if !engine.handle.is_null() {
+                (core.release)(engine.handle);
+            }
+            (core.destroy)(engine.map.params);
+        }
+    }
+    crate::dlss::shutdown(gpu);
+    // SAFETY: exactly one shutdown for this successful Init_ProjectID.
+    let result = unsafe { (core.shutdown)(core.device as _) };
+    if !succeeded(result) {
+        log(&format!("NGX shutdown failed: {result:#x}"));
+    } else {
+        log("NGX: shutdown complete");
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn dhd_ngx_shutdown() {
+    if let Some(gpu) = crate::device::gpu() {
+        shutdown(gpu);
+        crate::dlss::fg::shutdown();
+    }
 }
 
 struct Images {
@@ -490,7 +638,11 @@ pub fn record(
         return None;
     }
     let size = src.size();
-    if size.width > 8192 || size.height > 8192 || scene.size() != size || scene.format() != src.format() {
+    if size.width > 8192
+        || size.height > 8192
+        || scene.size() != size
+        || scene.format() != src.format()
+    {
         return None;
     }
     if engine
@@ -676,7 +828,10 @@ fn gpu_turn_keeps_hud_and_moves_scene() {
             [w - w / 5, 20, w - 12, 44],                // race text
             [8, 120, 8 + w / 12, 420],                  // panel
         ];
-        let in_hud = |x: u32, y: u32| huds.iter().position(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
+        let in_hud = |x: u32, y: u32| {
+            huds.iter()
+                .position(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3])
+        };
         let backdrop: Vec<u8> = (0..w * 480)
             .flat_map(|i| [if i % w >= w / 2 { 255 } else { 0 }, 100, 40, 255])
             .collect();
@@ -731,7 +886,9 @@ fn gpu_turn_keeps_hud_and_moves_scene() {
             // The scene beside and below the marker moved with the turn.
             for row in [240u32, 300] {
                 let edge = (0..w)
-                    .find(|x| in_hud(*x, row).is_none() && bytes[((row * w + x) * 4) as usize] > 127)
+                    .find(|x| {
+                        in_hud(*x, row).is_none() && bytes[((row * w + x) * 4) as usize] > 127
+                    })
                     .unwrap();
                 eprintln!("width {w}, yaw {turn}, row {row}, edge {edge}");
                 assert!(((w / 2) as f32 - edge as f32) * turn > 0.);
@@ -741,4 +898,5 @@ fn gpu_turn_keeps_hud_and_moves_scene() {
             buf.unmap();
         }
     }
+    shutdown(&gpu);
 }

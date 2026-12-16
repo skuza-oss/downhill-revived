@@ -51,6 +51,21 @@ int main(void)
     CHECK(native_scale_px(640, q15) == 960 && native_scale_px(448, q15) == 672);
     CHECK(native_scale_px(640, q125) == 800 && native_scale_px(640, q175) == 1120);
 
+    /* DLSS inputs at 1920x1080: DLAA, Quality, Balanced, Performance, Ultra Performance. */
+    CHECK(native_scale_cover(640, 448, 1920, 1080) == 3);
+    CHECK(native_scale_cover(640, 448, 1280, 720) == 2);
+    CHECK(native_scale_cover(640, 448, 1114, 626) == q175);
+    CHECK(native_scale_cover(640, 448, 960, 540) == q15);
+    CHECK(native_scale_cover(640, 448, 640, 360) == 1);
+    CHECK(native_scale_cover(640, 448, 800, 560) == q125);
+    CHECK(native_scale_cover(640, 448, 800, 561) == q15);
+    CHECK(native_scale_cover(640, 448, 1281, 720) == 3);
+    CHECK(native_scale_cover(640, 448, 7680, 4320) == NATIVE_SCALE_MAX);
+    CHECK(native_scale_cover(640, 448, 0, 720) == 0 && native_scale_cover(640, 448, 1280, 0) == 0);
+    CHECK(native_scale_cover(0, 448, 800, 560) == 0 && native_scale_cover(640, 0, 800, 560) == 0);
+    CHECK(native_scale_cover(641, 449, 801, 561) == q125);
+    CHECK(native_scale_cover(641, 449, 802, 561) == q15);
+
     /* the words */
     CHECK(!strcmp(native_scale_text(2, text), "2") && !strcmp(native_scale_text(q125, text), "1.25"));
     CHECK(!strcmp(native_scale_text(q15, text), "1.5") && !strcmp(native_scale_text(q175, text), "1.75"));

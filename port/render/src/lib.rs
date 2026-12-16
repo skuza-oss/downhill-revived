@@ -43,6 +43,8 @@ pub mod memory;
 mod loss_context;
 #[cfg(all(windows, feature = "native"))]
 mod reflex;
+#[cfg(all(windows, feature = "native"))]
+pub(crate) mod dlss;
 pub mod shaders;
 pub mod startup;
 #[cfg(target_os = "android")]

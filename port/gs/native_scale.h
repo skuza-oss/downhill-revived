@@ -17,6 +17,7 @@
 #include <stdlib.h>
 
 #define NATIVE_SCALE_QUARTERS 0x100u
+#define NATIVE_SCALE_MAX 8u
 
 /* The code's scale in quarters: 4 times a whole scale, q for a fractional one. */
 static inline unsigned native_scale_quarters(unsigned code)
@@ -36,6 +37,18 @@ static inline unsigned native_scale_px(unsigned gs, unsigned code)
 {
     if (!(code & NATIVE_SCALE_QUARTERS)) return gs * code;
     return (unsigned)(((uint64_t)gs * (code & 0xFFu) + 1u) / 4u);
+}
+
+/* Smallest supported raster scale covering both dimensions of the requested input.
+   Only 1x to 2x has quarter steps. Compare actual scanout sizes, including rounding. */
+static inline unsigned native_scale_cover(unsigned width, unsigned height, unsigned input_w, unsigned input_h)
+{
+    if (!width || !height || !input_w || !input_h) return 0;
+    for (unsigned q = 4; q < NATIVE_SCALE_MAX * 4u; q += q < 8 ? 1 : 4) {
+        unsigned code = native_scale_code(q);
+        if (native_scale_px(width, code) >= input_w && native_scale_px(height, code) >= input_h) return code;
+    }
+    return NATIVE_SCALE_MAX;
 }
 
 /* Texture pixels to the whole GS pixels they hold: px / scale, floor(px * 4 / q) (exact for the
