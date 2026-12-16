@@ -430,7 +430,7 @@ impl Surface {
                 let _startup = crate::startup::step("surface present");
                 let _loss = crate::loss_context::operation(crate::loss_context::Call::Present);
                 #[cfg(all(windows, feature = "native"))]
-                crate::dlss::fg::before_present();
+                crate::dlss::fg::before_present(&self.surface);
                 frame.present();
                 #[cfg(all(windows, feature = "native"))]
                 crate::dlss::fg::presented();

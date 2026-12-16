@@ -602,6 +602,7 @@ struct SwapChain {
     waitable: Option<Foundation::HANDLE>,
     acquired_count: usize,
     present_mode: wgt::PresentMode,
+    skip_vsync_once: bool,
     format: wgt::TextureFormat,
     size: wgt::Extent3d,
 }
@@ -646,6 +647,14 @@ impl Surface {
         }
         *self.presentation_factory.write() = Some(factory);
         true
+    }
+
+    /// Downhill Revived: a Frame Generation driver without V-Sync support
+    /// needs Present(0, 0) for this frame. Keep the configured mode intact.
+    pub fn skip_vsync_for_next_present(&self) {
+        if let Some(sc) = self.swap_chain.write().as_mut() {
+            sc.skip_vsync_once = true;
+        }
     }
 
     pub fn has_presentation_factory(&self) -> bool {
@@ -1549,6 +1558,7 @@ impl crate::Surface for Surface {
             waitable,
             acquired_count: 0,
             present_mode: config.present_mode,
+            skip_vsync_once: false,
             format: config.format,
             size: config.extent,
         });
@@ -1656,11 +1666,12 @@ impl crate::Queue for Queue {
         let sc = swapchain.as_mut().unwrap();
         sc.acquired_count -= 1;
 
+        let skip_vsync = mem::take(&mut sc.skip_vsync_once);
         let (interval, flags) = match sc.present_mode {
             // We only allow immediate if ALLOW_TEARING is valid.
             wgt::PresentMode::Immediate => (0, Dxgi::DXGI_PRESENT_ALLOW_TEARING),
             wgt::PresentMode::Mailbox => (0, Dxgi::DXGI_PRESENT::default()),
-            wgt::PresentMode::Fifo => (1, Dxgi::DXGI_PRESENT::default()),
+            wgt::PresentMode::Fifo => (u32::from(!skip_vsync), Dxgi::DXGI_PRESENT::default()),
             m => unreachable!("Cannot make surface with present mode {m:?}"),
         };
 

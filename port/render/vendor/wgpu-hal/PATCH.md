@@ -161,3 +161,7 @@ https://developer.apple.com/documentation/quartzcore/cametallayer/allowsnextdraw
 The Windows HWND surface accepts an optional IDXGIFactory2 proxy before configuration.
 Only creation of the swap chain uses it. DXGI enumeration and the device remain the system's.
 If proxy creation fails, the surface drops the proxy and retries its system factory.
+
+For Frame Generation drivers explicitly lacking V-Sync support, the DX12
+swap chain can request interval zero for a single present. The regular
+interval resumes automatically on the next ordinary frame (finding 294).

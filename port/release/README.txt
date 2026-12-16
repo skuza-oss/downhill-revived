@@ -149,8 +149,13 @@ Choosing either option while DLSS is off selects DLAA. Frame Generation pauses F
 while it runs. If Frame Generation cannot start, Frame Warp remains available on supported
 systems.
 
+Frame Generation uses NVIDIA Streamline on supported RTX 40 and newer cards. On GeForce
+RTX 20 and 30 cards, enabling it also downloads the experimental community runtime
+dlssg_for_sm86 (146 MB). The launcher keeps its files in the game's data folder. Support
+depends on the card and driver. The community runtime does not enable Neural Rendering.
+
 Each feature needs a compatible NVIDIA GPU and driver. On first use, press Play while online
-so the launcher can download and verify the required NVIDIA files. If a feature is unsupported
+so the launcher can download and verify the required files. If a feature is unsupported
 or its files are missing or fail verification, the game skips it. Check dhd.log for details.
 To restore ordinary anti-aliasing, turn off Neural Rendering, Frame Generation and DLSS,
 then restart the game.

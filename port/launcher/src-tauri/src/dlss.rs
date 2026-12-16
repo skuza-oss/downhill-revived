@@ -1,7 +1,9 @@
 //! Windows only. Play verifies requested release files before reusing them (finding 295).
 //! Only the named, pinned DLLs reach the renderer's search folders.
 use crate::{game::Place, log};
-use dhd_settings::{DLSS_DLL, DLSS_NR_DLL, DLSS_NR_SHA256, DLSS_SHA256, STREAMLINE_DIR, STREAMLINE_DLLS};
+use dhd_settings::{
+    DLSS_DLL, DLSS_NR_DLL, DLSS_NR_SHA256, DLSS_SHA256, SM86_DIR, SM86_DLLS, STREAMLINE_DIR, STREAMLINE_DLLS,
+};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
@@ -55,6 +57,19 @@ const FG: Package<'static> = Package {
     dir: STREAMLINE_DIR,
     prefix: "bin/x64/",
     files: STREAMLINE_DLLS,
+};
+
+// The upstream archive also contains alternate SR and RR implementations. Only the
+// five files in the shared FG manifest are installed, inside a private directory.
+const SM86: Package<'static> = Package {
+    label: "row.fg.community",
+    url:
+        "https://github.com/sdli1995/dlssg_for_sm86/releases/download/0.4.3-bugfix2/dlssg-release-0.4.3-bugfix2-x64.zip",
+    size: 145_644_848,
+    sha256: "032735c063d372d52961ca4583d449fa2f800be74d5d6373da3ee9b574bc0860",
+    dir: SM86_DIR,
+    prefix: "",
+    files: SM86_DLLS,
 };
 
 const MAX_DLL: u64 = 276_162_560;
@@ -122,7 +137,7 @@ impl Package<'_> {
         verified_copy(source, &mut download, self.size, self.sha256, |n| {
             progress(self.label, n, self.size);
         })?;
-        if self.prefix.is_empty() {
+        if self.prefix.is_empty() && self.files.len() == 1 {
             download.persist(dir.join(self.files[0].0))?;
             return Ok(());
         }
@@ -130,20 +145,58 @@ impl Package<'_> {
         let mut zip = ZipArchive::new(download)?;
         let mut staged = Vec::new();
         for &(name, pin) in self.files {
-            let entry = zip.by_name(&format!("{}{name}", self.prefix))?;
+            // Keep the community runtime dormant until the game explicitly loads it.
+            let member = if name == "dlssg_sm86.dll" { "version.dll" } else { name };
+            let entry = zip.by_name(&format!("{}{member}", self.prefix))?;
             let mut tmp = NamedTempFile::new_in(dir)?;
             verified_copy(entry, &mut tmp, MAX_DLL, pin, |_| {})?;
             staged.push((tmp, dir.join(name)));
         }
         // Validate the entire selected set before replacing any existing file.
         for (tmp, dest) in staged {
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent)?;
+            }
             tmp.persist(dest)?;
         }
         Ok(())
     }
 }
 
-fn requested(ini: &dhd_settings::Ini, env: impl Fn(&str) -> Option<String>) -> Vec<&'static Package<'static>> {
+// An integrated GPU next to an RTX laptop GPU is normal. If multiple NVIDIA
+// boards disagree, leave the optional community package out of automatic setup.
+fn legacy_adapter() -> bool {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, DXGI_ERROR_NOT_FOUND};
+    // SAFETY: DXGI owns the returned COM interfaces. GetDesc1 fills a fixed array.
+    unsafe {
+        let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() else {
+            return false;
+        };
+        let mut legacy = false;
+        for index in 0.. {
+            let adapter = match factory.EnumAdapters1(index) {
+                Ok(adapter) => adapter,
+                Err(e) if e.code() == DXGI_ERROR_NOT_FOUND => return legacy,
+                Err(_) => return false,
+            };
+            let Ok(desc) = adapter.GetDesc1() else { return false };
+            if desc.VendorId == 0x10de {
+                let name = String::from_utf16_lossy(&desc.Description);
+                if !dhd_settings::legacy_rtx(name.trim_end_matches('\0')) {
+                    return false;
+                }
+                legacy = true;
+            }
+        }
+        false
+    }
+}
+
+fn requested(
+    ini: &dhd_settings::Ini,
+    env: impl Fn(&str) -> Option<String>,
+    legacy: impl FnOnce() -> bool,
+) -> Vec<&'static Package<'static>> {
     let get = |key| ini.effective(key, &env).to_ascii_lowercase();
     if get("graphics_api") != "dx12" || get("renderer") != "native" {
         return Vec::new();
@@ -160,6 +213,9 @@ fn requested(ini: &dhd_settings::Ini, env: impl Fn(&str) -> Option<String>) -> V
     }
     if fg {
         packages.push(&FG);
+        if legacy() {
+            packages.push(&SM86);
+        }
     }
     packages
 }
@@ -168,14 +224,14 @@ fn requested(ini: &dhd_settings::Ini, env: impl Fn(&str) -> Option<String>) -> V
 pub fn prepare(place: &Place, mut progress: impl FnMut(&'static str, u64, u64)) -> Vec<&'static str> {
     let ini = dhd_settings::read(&place.settings()).unwrap_or_default();
     let mut missing = Vec::new();
-    for package in requested(&ini, |n| std::env::var(n).ok()) {
+    for package in requested(&ini, |n| std::env::var(n).ok(), legacy_adapter) {
         if let Err(e) = package.install(&place.data, &mut progress) {
             log::line(
                 &place.data,
                 &format!("{} unavailable, continuing without it: {e}", package.label),
             );
             missing.push(package.label);
-            if package.label == SR.label {
+            if package.label == SR.label || package.label == FG.label {
                 break;
             }
         }
@@ -193,10 +249,14 @@ mod tests {
     fn selection_respects_api_renderer_and_overrides() {
         let ini = dhd_settings::Ini::parse(b"dlss = balanced\ndlss_nr = 1\ndlss_fg = 1\n");
         let labels = |ini: &_, vars: &[(&str, &str)]| {
-            requested(ini, |n| vars.iter().find(|v| v.0 == n).map(|v| v.1.to_owned()))
-                .iter()
-                .map(|p| p.label)
-                .collect::<Vec<_>>()
+            requested(
+                ini,
+                |n| vars.iter().find(|v| v.0 == n).map(|v| v.1.to_owned()),
+                || false,
+            )
+            .iter()
+            .map(|p| p.label)
+            .collect::<Vec<_>>()
         };
         let off = dhd_settings::Ini::default();
         assert!(labels(&off, &[]).is_empty());
@@ -207,6 +267,47 @@ mod tests {
         assert_eq!(labels(&off, &[("DHD_DLSS_FG", "1")]), ["row.dlss", "row.fg"]);
         assert_eq!(labels(&off, &[("DHD_DLSS_NR", "1")]), ["row.dlss", "row.nr"]);
         assert_eq!(labels(&off, &[("DHD_DLSS", "DLAA")]), ["row.dlss"]);
+    }
+
+    #[test]
+    fn community_fg_requires_enabled_fg_and_known_consumer_hardware() {
+        for model in ["NVIDIA GeForce RTX 3070", "RTX 2060 SUPER", "rtx 3080ti Laptop GPU"] {
+            assert!(dhd_settings::legacy_rtx(model));
+        }
+        for model in [
+            "RTX A3000",
+            "RTX 3000 Ada",
+            "RTX 4070",
+            "RTX 5070",
+            "GTX 1660",
+            "RTX 30700",
+        ] {
+            assert!(!dhd_settings::legacy_rtx(model));
+        }
+        let off = dhd_settings::Ini::default();
+        assert!(requested(&off, |_| None, || panic!("unexpected DXGI probe")).is_empty());
+        let on = dhd_settings::Ini::parse(b"dlss_fg = 1\n");
+        let packages = requested(&on, |_| None, || true);
+        assert_eq!(
+            packages.iter().map(|p| p.dir).collect::<Vec<_>>(),
+            ["dlss", STREAMLINE_DIR, SM86_DIR]
+        );
+    }
+
+    #[test]
+    #[ignore = "downloads the pinned community FG archive on an RTX 20 or 30 test machine"]
+    fn community_roundtrip() {
+        assert!(legacy_adapter());
+        let temp = tempfile::tempdir().unwrap();
+        let data = temp.path();
+        SM86.install(data, &mut |_, _, _| {}).unwrap();
+        SM86.install(data, &mut |_, _, _| panic!("cache miss")).unwrap();
+        let dir = data.join(SM86_DIR);
+        assert!(!dir.join("version.dll").exists());
+        assert!(!dir.join("dlssg_sm86/sr").exists());
+        for &(name, pin) in SM86_DLLS {
+            assert!(cached(&dir.join(name), pin));
+        }
     }
 
     #[test]

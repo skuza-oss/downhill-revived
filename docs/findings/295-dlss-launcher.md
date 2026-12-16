@@ -48,6 +48,18 @@ release libraries go in `dlss/streamline`. The
 [Streamline build manifest](https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/CMakeLists.txt)
 lists the common, Reflex and Frame Generation dependencies.
 
+With Frame Generation selected, DXGI checks for consumer RTX 20 or 30 cards.
+An integrated GPU can coexist with the RTX adapter. An unknown NVIDIA model or a
+mixed NVIDIA configuration skips the community download. The renderer checks its
+actual adapter before selecting a provider. On a matching machine, install the
+[dlssg_for_sm86 0.4.3-bugfix2 release](https://github.com/sdli1995/dlssg_for_sm86/releases/tag/0.4.3-bugfix2)
+alongside Streamline. The 145,644,848-byte archive and four FG binaries plus
+third-party notices use the pins in VODKA's runtime manifest. The launcher stores
+the entry library as `dlss/sm86/dlssg_sm86.dll` for explicit loading. It installs
+neither an application-directory proxy nor the SR and RR replacements. The release
+notices reproduce the MIT license for the project's C++ source and distinguish
+the binary kernel pack and original NVIDIA runtime.
+
 ## Surprises
 
 The Neural Rendering archive contains two files with the same base name. Only
@@ -63,3 +75,8 @@ downloaded all three packages into a temporary folder and verified the eight
 release DLLs. The second pass used the cache without a download. The ordinary
 tests use a small synthetic ZIP to check wrong hashes, oversized input and a
 duplicate base name in a different directory. No runtime is bundled with the launcher.
+
+The separate opt-in `dlss::tests::community_roundtrip` test detected a GeForce RTX
+3070 through DXGI, downloaded the pinned community FG release, verified the five
+selected files and reused the cache. It checked that no proxy or SR directory was
+installed. This tests launcher setup only. Game-side evaluation is a separate check.

@@ -20,10 +20,17 @@ static REFLEX: AtomicBool = AtomicBool::new(false);
 static PROXY: AtomicBool = AtomicBool::new(false);
 static FAILED: AtomicBool = AtomicBool::new(false);
 static RUNNING: AtomicBool = AtomicBool::new(false);
+static FIFO: AtomicBool = AtomicBool::new(false);
+static SKIP_VSYNC: AtomicBool = AtomicBool::new(false);
 static FRESH: AtomicBool = AtomicBool::new(true);
 static SIZE: AtomicU64 = AtomicU64::new(0);
 static LAST_FRAME: AtomicU64 = AtomicU64::new(0);
 static PREPARED: AtomicBool = AtomicBool::new(false);
+
+fn diagnostics() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("DHD_DLSS_GUIDE_STATS").as_deref() == Ok("1"))
+}
 
 /// Initialize first, before direct NGX and before presentation. The Streamline support
 /// query uses this device's LUID, not the adapter the launcher guessed was in use.
@@ -46,7 +53,7 @@ pub(crate) fn init(gpu: &Gpu) {
     let Some(hal) = (unsafe { gpu.device.as_hal::<Dx12>() }) else {
         return;
     };
-    match sl::init(hal.raw_device()) {
+    match sl::init(hal.raw_device(), dhd_settings::legacy_rtx(&gpu.info.name)) {
         Ok(()) => {
             ACTIVE.store(true, Release);
             log("DLSS-G: Streamline 2.14.16 accepted the game adapter");
@@ -81,6 +88,15 @@ pub(crate) fn detach() {
     PROXY.store(false, Release);
     SIZE.store(0, Release);
     LAST_FRAME.store(0, Release);
+}
+
+/// Called after the render queue is drained and before direct NGX shutdown.
+/// The swap chain retains its FG resources across menus until this call.
+pub(crate) fn free_resources() {
+    if active() {
+        no_frame();
+        sl::free_resources();
+    }
 }
 
 /// Host end only, after workers, the presenter and all direct NGX work have stopped.
@@ -124,11 +140,8 @@ pub(crate) fn attach(gpu: &Gpu, surface: &wgpu::Surface<'_>, mode: wgpu::Present
     if !REFLEX.load(Acquire) || FAILED.load(Acquire) || !super::hud_wanted() {
         return;
     }
-    if mode == wgpu::PresentMode::Fifo && !matches!(sl::dlssg_state(), Some((_, _, 1))) {
-        fail();
-        log("DLSS-G unavailable with V-Sync on this driver. Turn off V-Sync and restart to enable it.");
-        return;
-    }
+    FIFO.store(mode == wgpu::PresentMode::Fifo, Release);
+    SKIP_VSYNC.store(false, Release);
     // SAFETY: the instance owns this factory and the surface keeps its own reference to
     // the proxy. No queue or D3D12 device wrapping. Only the game's HWND chain goes through SL.
     let installed = unsafe {
@@ -169,9 +182,25 @@ pub(crate) fn no_frame() {
     }
 }
 
-pub(crate) fn before_present() {
+pub(crate) fn before_present(surface: &wgpu::Surface<'_>) {
     if RUNNING.load(Acquire) && (!enabled() || !PREPARED.swap(false, AcqRel)) {
         no_frame();
+    }
+    if running() && SKIP_VSYNC.load(Acquire) {
+        // SAFETY: this surface has a live DX12 chain and retains the configured
+        // interval. This override is consumed by just the following Present.
+        if let Some(hal) = unsafe { surface.as_hal::<Dx12>() } {
+            hal.skip_vsync_for_next_present();
+        }
+    }
+}
+
+fn vsync(supported: u32) {
+    let skip = FIFO.load(Acquire) && supported == 0;
+    if skip && !SKIP_VSYNC.swap(true, AcqRel) {
+        log("DLSS-G: driver lacks V-Sync support during Frame Generation. Suspending V-Sync for generated frames only. Saved setting unchanged.");
+    } else if !skip {
+        SKIP_VSYNC.store(false, Release);
     }
 }
 
@@ -181,12 +210,21 @@ pub(crate) fn presented() {
     }
     static CONFIRMED: AtomicBool = AtomicBool::new(false);
     static PREVIOUS: AtomicU32 = AtomicU32::new(0);
-    let Some((status, presented, _)) = sl::dlssg_state() else {
+    let Some((status, presented, supported)) = sl::dlssg_state() else {
         log("DLSS-G disabled: could not query the frame counter");
         no_frame();
         fail();
         return;
     };
+    vsync(supported);
+    if diagnostics() {
+        static SAMPLES: AtomicU32 = AtomicU32::new(0);
+        let n = SAMPLES.fetch_add(1, AcqRel);
+        if n < 4 || matches!(n, 15 | 31 | 63 | 127) {
+            log(&format!("DLSS-G sample: frame={} status={status:#x} presented={presented} vsync={supported}",
+                LAST_FRAME.load(Acquire)));
+        }
+    }
     if PREVIOUS.swap(status, AcqRel) != status && status != 0 {
         log(&format!(
             "DLSS-G: driver status {status:#x}, presented {presented} frames"
@@ -340,6 +378,16 @@ pub(crate) fn prepare(
     let Some(camera) = constants(inputs, reset) else {
         return no_frame();
     };
+    if diagnostics() {
+        static SAMPLES: AtomicU32 = AtomicU32::new(0);
+        let n = SAMPLES.fetch_add(1, AcqRel);
+        if n < 4 || matches!(n, 15 | 31 | 63 | 127) {
+            log(&format!(
+                "DLSS-G guides: frame={id} previous={prev} serial={} reset={}",
+                inputs.camera.serial, camera.reset
+            ));
+        }
+    }
     if !sl::set_constants(id, &camera) {
         fail();
         return no_frame();
@@ -403,7 +451,9 @@ pub(crate) fn prepare(
         }
         // GetState counts presents since the previous query, including suspended menus.
         // Start a fresh interval before interpreting the first post-enable count.
-        let _ = sl::dlssg_state();
+        if let Some((_, _, supported)) = sl::dlssg_state() {
+            vsync(supported);
+        }
         RUNNING.store(true, Release);
         static WARP_NOTE: AtomicBool = AtomicBool::new(false);
         if crate::reflex::hud_wanted() && !WARP_NOTE.swap(true, AcqRel) {

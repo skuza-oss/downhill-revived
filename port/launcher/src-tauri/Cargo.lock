@@ -716,6 +716,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tempfile",
  "ureq",
+ "windows",
  "zip",
 ]
 

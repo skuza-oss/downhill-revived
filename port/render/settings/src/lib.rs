@@ -56,6 +56,30 @@ pub const STREAMLINE_DLLS: &[(&str, &str)] = &[
     ("nvngx_dlssg.dll", "8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7"),
 ];
 
+/// Community Frame Generation support. No SR or Ray Reconstruction replacements.
+pub const SM86_DIR: &str = "dlss/sm86";
+pub const SM86_DLLS: &[(&str, &str)] = &[
+    ("dlssg_sm86.dll", "898190fe1521027cd6b3a2a881a2558a993be7dbf9c94ec90c6128e36f634a56"),
+    ("dlssg_sm86/backend/sm86_backend.dll", "2e73ff16db16cf75bd9aecfdbe918520c112db4595572602bab0be311e472fdb"),
+    ("dlssg_sm86/kernels/fg_kernels.dll", "1b98a185873edefbfac0fbc2874b1da85289b84c963d340f87c7cc5e7eaff7b3"),
+    ("dlssg_sm86/runtime/nvngx_dlssg.dll", "cadee1aa6db3907babdc3285da2aebc4553d92b89c38ba3eae8abd8bba1bea72"),
+    ("THIRD_PARTY_NOTICES.txt", "4963071aad4988b4b2323a35eb36ae0fbb23faba3d50be03cf0d85313f5206b9"),
+];
+
+/// Recognize consumer RTX 20 and 30 series, including laptop, Ti and SUPER models.
+/// Names like RTX A3000 and RTX 3000 Ada are workstation parts.
+pub fn legacy_rtx(name: &str) -> bool {
+    let mut words = name.split_ascii_whitespace();
+    if !words.any(|word| word.eq_ignore_ascii_case("rtx")) {
+        return false;
+    }
+    let Some(model) = words.next() else { return false };
+    let Some(digits) = model.get(..4) else { return false };
+    let suffix = &model[4..];
+    (suffix.is_empty() || suffix.eq_ignore_ascii_case("ti") || suffix.eq_ignore_ascii_case("super"))
+        && matches!(digits, "2050" | "2060" | "2070" | "2080" | "3050" | "3060" | "3070" | "3080" | "3090")
+}
+
 #[cfg(target_arch = "wasm32")]
 mod web;
 

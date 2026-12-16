@@ -37,6 +37,8 @@ dhd_disc = { path = "../../render/disc" }
 [target.'cfg(windows)'.dependencies]
 # Same-volume temporary files for verified DLSS downloads and atomic replacement.
 tempfile = "3"
+# Identify older RTX cards before fetching the optional community FG runtime.
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi"] }
 
 # SIGTERM and SIGINT end the launcher cleanly (main.rs's quit_signals): the C library's sigaction
 [target.'cfg(unix)'.dependencies]

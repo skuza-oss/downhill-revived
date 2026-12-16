@@ -503,6 +503,9 @@ pub(crate) fn shutdown(gpu: &Gpu) {
         }
     }
     crate::dlss::shutdown(gpu);
+    // Streamline owns a separate FG handle in the same NGX process. Free it
+    // while its backend is live, after the queue and direct features drain.
+    crate::dlss::fg::free_resources();
     // SAFETY: exactly one shutdown for this successful Init_ProjectID.
     let result = unsafe { (core.shutdown)() };
     if !succeeded(result) {
