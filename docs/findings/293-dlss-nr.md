@@ -58,3 +58,10 @@ Windows reported a valid NVIDIA Corporation signature. In an RTX 3070 race with
 Neural Rendering requested, the renderer reported it unavailable once and
 continued with Quality reconstruction at 768x672 to 1152x1008. This confirms the
 fallback. Feature 18 evaluation and image quality still need supported hardware.
+
+In a separate DX12 probe on the same RTX 3070, the unmodified community
+runtime from [dlss-unlocked](https://github.com/ShyVortex/dlss-unlocked)
+returned `0xbad00002` from `Init_Ext` before feature creation. The cause was
+not established. The launcher does not install that model or its proxy loader.
+The RTX 20/30 Frame Generation provider (finding 294) does not enable Neural
+Rendering.
