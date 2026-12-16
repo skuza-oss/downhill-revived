@@ -34,6 +34,11 @@ fn online_names_choices_and_defaults() {
 
 #[test]
 fn dlss_options_are_opt_in_and_use_the_renderer_spelling() {
+    let scale = dhd_settings::find("dlss_nr_scale").unwrap();
+    assert_eq!(scale.env, "DHD_DLSS_NR_SCALE");
+    assert_eq!((scale.default, scale.builtin), ("1", "1"));
+    assert_eq!(scale.choices.iter().map(|c| c.value).collect::<Vec<_>>(),
+               ["auto", "1", "0.75", "0.666667", "0.5", "0.375", "0.25"]);
     for (key, env, choices) in [
         ("dlss", "DHD_DLSS", &["off", "dlaa", "quality", "balanced", "performance", "ultra"][..]),
         ("dlss_nr", "DHD_DLSS_NR", &["0", "1"][..]),

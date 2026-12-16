@@ -29,6 +29,9 @@ const TABS = [
     { key: 'graphics_api', label: 'row.graphicsApi', hint: 'row.graphicsApi.hint', type: 'select', needs: 'graphics-api' },
     { key: 'dlss', label: 'row.dlss', hint: 'row.dlss.hint', type: 'select', needs: 'graphics-api', when: dlssAllowed, offHint: 'row.dlss.dx12' },
     { key: 'dlss_nr', label: 'row.nr', hint: 'row.nr.hint', type: 'switch', needs: 'graphics-api', when: dlssAllowed, offHint: 'row.dlss.dx12' },
+    { key: 'dlss_nr_scale', label: 'row.nrScale', hint: 'row.nrScale.hint', type: 'select', needs: 'nr-scale',
+      when: () => dlssAllowed() && get('dlss_nr') === '1', hideOff: true,
+      option: (v, text) => v === 'auto' ? t('row.nrScale.auto') : text },
     { key: 'dlss_fg', label: 'row.fg', hint: 'row.fg.hint', type: 'switch', needs: 'graphics-api', when: dlssAllowed, offHint: 'row.dlss.dx12' },
     { key: 'aa', label: 'row.aa', hint: 'row.aa.hint', type: 'select', when: () => !dlssSelected(), offHint: 'row.aa.dlss' },
     { key: 'af', label: 'row.af', hint: 'row.af.hint', type: 'select' },
@@ -423,7 +426,7 @@ function control(row, off) {
       const s = el('select', { 'aria-label': name, disabled: off, onchange: (e) => {
         const opt = choices(row.key).find(([v]) => v === e.target.value);
         // Other rows can depend on this choice (Stick Range, Reflex, Frame Warp).
-        save(row.key, e.target.value, label(opt[1])).then(renderRows);
+        save(row.key, e.target.value, label(show(...opt))).then(renderRows);
       } }, offered().map(([v, text]) => el('option', { value: v, selected: v === value }, show(v, text))));
       return el('div', { class: 'select' }, s, icon('i-down'));
     }

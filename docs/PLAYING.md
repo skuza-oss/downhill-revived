@@ -537,6 +537,13 @@ and driver. Support for one feature does not guarantee support for the others.
   and 30 series cards, Frame Generation uses a separate community download,
   **dlssg_for_sm86** (146 MB).
 
+**Neural Rendering resolution** sets the community model size. It starts at 100%
+of the **DLSS input** width and height. Auto aims for up to 720 lines when you launch.
+On an RTX 3070 with 1080p DLAA, try 50% (960x540) for speed or 66.7% (1280x720) for
+more detail. The display stays at 1080p. Super Resolution starts with a smaller input,
+so the same percentage gives a smaller model. You can also use Frame Generation with
+Reflex if supported. Restart the game to apply changes.
+
 If DLSS is off, choosing Neural Rendering or Frame Generation in the launcher selects DLAA.
 Press **Play** with an internet connection the first time you use a feature. The launcher
 downloads the selected runtimes separately and checks their SHA-256 hashes. If a file
@@ -589,6 +596,7 @@ first start. The REVIVED SETTINGS page writes most of them for you.
 | `af` | `off` | anisotropic filtering, `off`, `2`, `4`, `8` or `16`. Off keeps the original texture pack filtering |
 | `dlss` | `off` | `dlaa` at output resolution, or Super Resolution at `quality`, `balanced`, `performance` or `ultra` (Ultra Performance) |
 | `dlss_nr` | `0` | `1` requests experimental DLSS 5 Neural Rendering |
+| `dlss_nr_scale` | `1` | community NR model size relative to DLSS input, `auto`, `1`, `0.75`, `0.666667`, `0.5`, `0.375` or `0.25` |
 | `dlss_fg` | `0` | `1` requests Frame Generation with Reflex |
 | `reflex` | `off` | on Windows with Direct3D 12 and GeForce, `off`, `on` or `boost` |
 | `frame_warp` | `0` | `1` enables experimental camera correction on RTX and turns on Reflex |

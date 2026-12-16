@@ -159,6 +159,10 @@ DLSS Unlocked community mod with OptiScaler and a modified, unsigned model. Play
 downloads about 745 MB on first use and starts a private copy of the game. The first
 race may pause while the model loads. Turn Neural Rendering off and restart to run
 the ordinary game again. Other cards use the signed NVIDIA model when supported.
+Neural Rendering resolution starts at 100% of the DLSS input size. Auto aims for 720
+lines at launch. With 1080p DLAA on an RTX 3070, try 50% for speed or 66.7% for more
+detail. Super Resolution uses a smaller input, so the same scale processes fewer pixels.
+The display resolution stays the same. You can also enable Frame Generation with Reflex.
 For community NR messages, see dlss-nr/NR-v0.10.11/OptiScaler.log in the data folder.
 
 Each feature needs a compatible NVIDIA GPU and driver. On first use, press Play while online

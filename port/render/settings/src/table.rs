@@ -163,6 +163,8 @@ pub const SETTINGS: &[Setting] = &[
                                  c("balanced", "Balanced"), c("performance", "Performance"),
                                  c("ultra", "Ultra Performance")], "off", "off"),
     switch("dlss_nr", "DHD_DLSS_NR", SWITCH, "0", "0"),
+    choice("dlss_nr_scale", "DHD_DLSS_NR_SCALE", &[c("auto", "Auto"), c("1", "100%"), c("0.75", "75%"),
+        c("0.666667", "66.7%"), c("0.5", "50%"), c("0.375", "37.5%"), c("0.25", "25%")], "1", "1"),
     switch("dlss_fg", "DHD_DLSS_FG", SWITCH, "0", "0"),
     choice("reflex", "DHD_REFLEX", &[c("off", "Off"), c("on", "On"), c("boost", "On + Boost")], "off", "off"),
     switch("frame_warp", "DHD_FRAME_WARP", SWITCH, "0", "0"),

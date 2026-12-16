@@ -37,6 +37,7 @@ static const SettingChoice setting_choices_aa[] = {{"off", "Off"}, {"fxaa", "FXA
 static const SettingChoice setting_choices_af[] = {{"off", "Off"}, {"2", "2x"}, {"4", "4x"}, {"8", "8x"}, {"16", "16x"}};
 static const SettingChoice setting_choices_dlss[] = {{"off", "Off"}, {"dlaa", "DLAA"}, {"quality", "Quality"}, {"balanced", "Balanced"}, {"performance", "Performance"}, {"ultra", "Ultra Performance"}};
 static const SettingChoice setting_choices_dlss_nr[] = {{"0", "OFF"}, {"1", "ON"}};
+static const SettingChoice setting_choices_dlss_nr_scale[] = {{"auto", "Auto"}, {"1", "100%"}, {"0.75", "75%"}, {"0.666667", "66.7%"}, {"0.5", "50%"}, {"0.375", "37.5%"}, {"0.25", "25%"}};
 static const SettingChoice setting_choices_dlss_fg[] = {{"0", "OFF"}, {"1", "ON"}};
 static const SettingChoice setting_choices_reflex[] = {{"off", "Off"}, {"on", "On"}, {"boost", "On + Boost"}};
 static const SettingChoice setting_choices_frame_warp[] = {{"0", "OFF"}, {"1", "ON"}};
@@ -92,6 +93,7 @@ static const SettingInfo setting_table[] = {
     {"af", "DHD_AF", "off", setting_choices_af, 5},
     {"dlss", "DHD_DLSS", "off", setting_choices_dlss, 6},
     {"dlss_nr", "DHD_DLSS_NR", "0", setting_choices_dlss_nr, 2},
+    {"dlss_nr_scale", "DHD_DLSS_NR_SCALE", "1", setting_choices_dlss_nr_scale, 7},
     {"dlss_fg", "DHD_DLSS_FG", "0", setting_choices_dlss_fg, 2},
     {"reflex", "DHD_REFLEX", "off", setting_choices_reflex, 3},
     {"frame_warp", "DHD_FRAME_WARP", "0", setting_choices_frame_warp, 2},

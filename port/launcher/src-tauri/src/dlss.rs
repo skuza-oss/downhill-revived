@@ -228,6 +228,10 @@ fn adapter_kind() -> Adapter {
     }
 }
 
+pub fn supports_nr_scale() -> bool {
+    adapter_kind() != Adapter::Standard
+}
+
 fn requested(
     ini: &dhd_settings::Ini,
     env: impl Fn(&str) -> Option<String>,

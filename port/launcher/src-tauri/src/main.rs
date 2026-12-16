@@ -51,11 +51,15 @@ const CAPS: &[&str] = &["window", "pc-settings", "bindings", "server", "install-
 /// CAPS, but started by RecompLauncher (game::updated_by_recomplauncher): its updates are
 /// RecompLauncher's, so no update check, installs or patch notes here ("managed-updates").
 fn caps() -> Vec<&'static str> {
-    if !game::updated_by_recomplauncher() {
-        return CAPS.to_vec();
+    let mut caps = CAPS.to_vec();
+    if game::updated_by_recomplauncher() {
+        caps.retain(|c| !matches!(*c, "install-update" | "patch-notes"));
+        caps.push("managed-updates");
     }
-    let mut caps: Vec<&'static str> = CAPS.iter().copied().filter(|c| !matches!(*c, "install-update" | "patch-notes")).collect();
-    caps.push("managed-updates");
+    #[cfg(windows)]
+    if dlss::supports_nr_scale() {
+        caps.push("nr-scale");
+    }
     caps
 }
 

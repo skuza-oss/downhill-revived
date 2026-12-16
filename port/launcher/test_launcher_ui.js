@@ -109,6 +109,7 @@ const en = JSON.parse(ui('lang/en.json'));
 for (const file of fs.readdirSync(path.join(__dirname, 'ui', 'lang')).filter((file) => file.endsWith('.json'))) {
   const table = JSON.parse(ui(`lang/${file}`));
   for (const key of ['row.dlss', 'row.dlss.hint', 'row.dlss.dx12', 'row.aa.dlss', 'row.nr', 'row.nr.hint', 'row.nr.community',
+    'row.nrScale', 'row.nrScale.hint', 'row.nrScale.auto',
     'row.fg', 'row.fg.hint', 'row.fg.community', 'footer.dlss', 'footer.noRuntime']) assert.ok(table[key], `${file}: missing ${key}`);
   assert.ok(table['footer.noRuntime'].includes('{features}'));
 }
