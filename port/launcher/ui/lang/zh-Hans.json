@@ -1,4 +1,8 @@
 {
+  "row.aa": "抗锯齿",
+  "row.aa.hint": "平滑画面边缘。FXAA 速度更快，SMAA 保留更多细节。",
+  "row.af": "各向异性过滤",
+  "row.af.hint": "让前方赛道的纹理保持清晰。",
   "window.minimize": "最小化窗口",
   "window.close": "关闭窗口",
 

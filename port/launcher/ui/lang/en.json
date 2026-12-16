@@ -1,4 +1,8 @@
 {
+  "row.aa": "Anti-aliasing",
+  "row.aa.hint": "Smooth jagged edges. Try FXAA for speed or SMAA for finer detail.",
+  "row.af": "Anisotropic filtering",
+  "row.af.hint": "Keep textures sharp when looking down the track.",
   "window.minimize": "Minimize window",
   "window.close": "Close window",
 

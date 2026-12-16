@@ -1,4 +1,8 @@
 {
+  "row.aa": "Suavização de serrilhado",
+  "row.aa.hint": "Suaviza as bordas. FXAA prioriza a velocidade e SMAA os detalhes.",
+  "row.af": "Filtro anisotrópico",
+  "row.af.hint": "Mantém as texturas nítidas ao longo da pista.",
   "window.minimize": "Minimizar janela",
   "window.close": "Fechar janela",
 

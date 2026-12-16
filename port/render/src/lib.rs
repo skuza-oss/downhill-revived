@@ -117,6 +117,8 @@ pub mod present {
 /// render/rust 3882d5576). C (`native_core.inc`)
 /// records; the render thread hands each picture over as a `DhdrPicture`.
 pub mod native {
+    #[cfg(feature = "native")]
+    mod aa;
     pub mod arenas;
     pub mod convert;
     #[cfg(not(target_arch = "wasm32"))]

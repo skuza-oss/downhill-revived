@@ -84,11 +84,16 @@ pub struct Presenter {
     /// into two frame buffers in turn shows two), newest first; emptied when the sampler changes.
     direct: Vec<(wgpu::TextureView, wgpu::BindGroup)>,
     fill: Option<Fill>,
+    #[cfg(feature = "native")]
+    aa: super::aa::Filter,
 }
 
 impl Presenter {
     pub fn new() -> Presenter {
-        Presenter { uniform: None, sampler: None, group: None, direct: Vec::new(), fill: None }
+        Presenter { uniform: None, sampler: None, group: None, direct: Vec::new(), fill: None,
+            #[cfg(feature = "native")]
+            aa: super::aa::Filter::new(),
+        }
     }
 }
 
@@ -318,13 +323,19 @@ impl Native {
             pass.set_bind_group(1, &f.source_group.as_ref().expect("fill source group").1, &[]);
             pass.draw(0..3, 0..1);
         }
+        #[cfg(feature = "native")]
+        let aa = p.aa.prepare(gpu, w, h, surface.format());
+        #[cfg(feature = "native")]
+        let picture = aa.map_or(&target, |filter| &filter.color);
+        #[cfg(not(feature = "native"))]
+        let picture = &target;
         let times = gputimes::slot(gpu, gputimes::PRESENT);
         {
             crate::native::render::pass_trace::event("present:clear/store", -1, -1);
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("native present"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &target,
+                    view: picture,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -352,6 +363,12 @@ impl Native {
                 pass.set_bind_group(1, group, &[]);
                 pass.set_scissor_rect(x, y, sw, sh);
                 pass.draw(0..3, 0..1);
+            }
+            // Finish filtering the game's picture before drawing the independent touch layer.
+            #[cfg(feature = "native")]
+            if let Some(filter) = aa {
+                drop(pass);
+                pass = filter.draw(&mut encoder, &target);
             }
             // The touch controls over the picture, in this pass (dhdr_surface_present's overlays
             // then skip them; C hands their shapes over before this call).

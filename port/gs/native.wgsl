@@ -21,6 +21,10 @@
 // Set only when uploaded S=E is a power of two, at most eight.
 // This lets the compiler fold the original arithmetic without a runtime branch.
 override native_texel_scale: u32 = 0u;
+// Decoded PS2 textures are packed R32Uint. Hardware anisotropic sampling cannot
+// preserve this format or GS region wrapping. Filter along the longer footprint
+// axis with the draw's own bilinear sampler. One tap leaves the stock path intact.
+override native_anisotropy: u32 = 1u;
 
 // A draw pipeline specialised for its draw's state (pipelines.rs, `spec`): the fragment stage
 // takes parts of the state from these bits instead of the uniform: with bit 31 the flags (bits
@@ -318,6 +322,30 @@ fn fetch_u(i: Varyings, uv_in: vec2<f32>, across: vec2<f32>, down: vec2<f32>) ->
         uv -= 0.5;
         let b = vec2<i32>(floor(uv));
         let f = uv - floor(uv);
+        // Skip sprites (HUD, fonts and copies) and magnified or isotropic samples.
+        if (native_anisotropy > 1u && (flags & 1024u) == 0u) {
+            let dx = across * E_factor;
+            let dy = down * E_factor;
+            // The eigenvalues of J*transpose(J) are the squared footprint radii.
+            // This also catches slanted roads where dx and dy have equal length.
+            let xx = dx.x * dx.x + dy.x * dy.x;
+            let yy = dx.y * dx.y + dy.y * dy.y;
+            let xy = dx.x * dx.y + dy.x * dy.y;
+            let gap = length(vec2f(xx - yy, 2.0 * xy));
+            let longest = 0.5 * (xx + yy + gap);
+            let shortest = max(1.0, 0.5 * (xx + yy - gap));
+            if (longest > 1.5625 * shortest && longest < 1e12) {
+                let taps = u32(min(ceil(sqrt(longest / shortest)), f32(native_anisotropy)));
+                let axis = select(vec2f(xy, longest - xx), vec2f(longest - yy, xy), xx >= yy);
+                let major = axis * sqrt(longest / dot(axis, axis));
+                var sum = vec4f(0.0);
+                for (var n = 0u; n < taps; n++) {
+                    let sample_at = uv + major * ((f32(n) + 0.5) / f32(taps) - 0.5);
+                    sum += bilinear_u(vec2i(floor(sample_at)), fract(sample_at));
+                }
+                return sum / f32(taps);
+            }
+        }
         t = bilinear_u(b, f);
     } else { t = texel_u(vec2<i32>(floor(uv))); }
     return t;

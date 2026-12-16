@@ -68,7 +68,7 @@ void gs_present_options_apply(void);
 int texpack_available(void);          /* port/gs/texpack.c */
 void port_unlock_refresh(void);       /* patches_unlock.py: the lobby's rider statues follow Unlock All */
 
-enum { ROWS = 28, MAX_CHOICES = 16 };
+enum { ROWS = 30, MAX_CHOICES = 16 };
 
 /* A row: its label and dhd.ini key; the setting's variable, built-in value and choices come from
    setting_table (dhd_settings), the list from choices_build. */
@@ -83,7 +83,7 @@ typedef struct {
 
 enum { RESOLUTION, DISPLAY, SIZE, SHAPE, SCALING, WIDESCREEN, MOVIES, VIBRATION, DEAD_ZONE, PROMPTS, TEXTURES, FONT, RATE,
        VSYNC, GRAPHICS_API, COUNTER, UNLOCK, NAMES, NATIVE_VU, PERFORMANCE, SHADOWS, FLARE, PARTICLES, LAUNCHER,
-       BRIGHTNESS, CONTRAST, SATURATION, GAMMA };
+       BRIGHTNESS, CONTRAST, SATURATION, GAMMA, ANTI_ALIAS, ANISOTROPY };
 static Row rows[ROWS] = {
     {"Resolution:", "scale", 0},
     {"Display:", "window", 1},
@@ -121,6 +121,8 @@ static Row rows[ROWS] = {
     {"Contrast:", "contrast", 1},
     {"Saturation:", "saturation", 1},
     {"Gamma:", "gamma", 1},
+    {"Anti-aliasing:", "aa", 0},
+    {"Anisotropic Filter:", "af", 0},
 };
 static int is_picture(int i) { return i >= BRIGHTNESS && i <= GAMMA; }
 static char monitor_size[24];
@@ -246,11 +248,12 @@ static char hint[64];
 static const char *restart_hint = "* Applies when the game starts again";
 enum { TAB_DISPLAY, TAB_GRAPHICS, TAB_CONTROLS, TAB_ONLINE, TAB_GAME, TABS };
 static const char *const tab_labels[TABS] = {"Display", "Graphics", "Controls", "Online", "Game"};
-static const int row_tab[ROWS] = {TAB_GRAPHICS, TAB_DISPLAY, TAB_DISPLAY, TAB_DISPLAY, TAB_GRAPHICS,
+static int row_tab[ROWS] = {TAB_GRAPHICS, TAB_DISPLAY, TAB_DISPLAY, TAB_DISPLAY, TAB_GRAPHICS,
     TAB_DISPLAY, TAB_GAME, TAB_CONTROLS, TAB_CONTROLS, TAB_CONTROLS, TAB_GRAPHICS, TAB_GRAPHICS,
     TAB_DISPLAY, TAB_DISPLAY, TAB_DISPLAY, TAB_DISPLAY, TAB_GAME, TAB_ONLINE, TAB_GRAPHICS, TAB_GRAPHICS, TAB_GRAPHICS,
     TAB_GRAPHICS, TAB_GRAPHICS, TAB_GAME,
-    TAB_DISPLAY, TAB_DISPLAY, TAB_DISPLAY, TAB_DISPLAY};  /* the picture rows: their screen, from Display */
+    TAB_DISPLAY, TAB_DISPLAY, TAB_DISPLAY, TAB_DISPLAY,  /* the picture rows: their screen, from Display */
+    TAB_GRAPHICS, TAB_GRAPHICS};
 static int tab, visible[ROWS], tabs[TABS], tab_count;
 static unsigned held_before;
 static int tab_left[TABS], tab_right[TABS];
@@ -281,6 +284,11 @@ static void choose_rows(void)
     visible[LAUNCHER] = list && rows[LAUNCHER].env && listed(list, rows[LAUNCHER].env);
     const char *api = host_getenv("DHD_GRAPHICS_API_RUNNING");
     if (!api || !*api) visible[GRAPHICS_API] = 0;   /* one API on this platform */
+    const char *renderer = host_getenv("DHD_RENDER");
+    if (renderer && !strcmp(renderer, "exact")) visible[ANTI_ALIAS] = visible[ANISOTROPY] = 0;
+    /* Keep at most ten rows between the tabs at y 62 and the legend at y 180. On hosts with
+       both filters, put the final display scaling beside Picture. The browser keeps its layout. */
+    row_tab[SCALING] = visible[ANTI_ALIAS] && visible[ANISOTROPY] ? TAB_DISPLAY : TAB_GRAPHICS;
     const char *touch = host_getenv("DHD_TOUCH");
     int controls = !list || listed(list, "DHD_KEYBOARD") || (touch && *touch);
     tab_count = settings_tabs_choose(tabs, TABS, row_tab, visible, ROWS, TAB_CONTROLS, controls);
@@ -493,7 +501,8 @@ static void page_build(MenuPage *p)
     for (int i = 0; i < MENU_PAGE_ROWS; i++) row_of_menu[i] = -1;
     for (int i = 0; i < ROWS; i++) menu_of_row[i] = -1;
     for (int i = 0; i < shown_count; i++) {
-        if (shown[i] == PERFORMANCE) menu_page_text(p, "Performance");  /* the group's heading */
+        /* Performance Mode and all three effect rows stay. Only the extra heading needs space. */
+        if (shown[i] == PERFORMANCE && shown_count < 10) menu_page_text(p, "Performance");
         int at = menu_page_value(p, rows[shown[i]].label, "", 1);
         if (at < 0 || at >= MENU_PAGE_ROWS) continue;
         row_of_menu[at] = shown[i];
@@ -552,6 +561,8 @@ static void page_update(MenuPage *p, int cursor)  /* the hint for the row (the l
     else if (r == &rows[BRIGHTNESS]) p->hint = "A lighter or darker picture";
     else if (r == &rows[CONTRAST]) p->hint = "More or less difference between light and dark";
     else if (r == &rows[SATURATION]) p->hint = "Stronger or paler colors";
+    else if (r == &rows[ANTI_ALIAS]) p->hint = "Smooth jagged edges on the native renderer";
+    else if (r == &rows[ANISOTROPY]) p->hint = "Keep distant track textures clear at an angle";
     else if (r == &rows[GAMMA]) p->hint = "Above 1.0 lifts the dark parts, below deepens them";
     else if (r == &rows[NATIVE_VU]) {
         const char *renderer = host_getenv("DHD_RENDER");

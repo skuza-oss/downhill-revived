@@ -279,6 +279,7 @@ async function capsRows() {
   for (const caps of [['window', 'pc-settings'], ['touch-settings']]) {
     assert.ok(!rowsOf(caps, 'graphics').includes('graphics_api'), `no Graphics API with ${caps}`);
   }
+  for (const key of ['aa', 'af']) assert.ok(rowsOf(['touch-settings'], 'graphics').includes(key));
   const touch = rowsOf(['touch-settings'], 'touch');
   assert.deepStrictEqual(touch.slice(0, 4), ['touch_preset', 'touch_hand', 'touch_steer', 'touch_stick'], 'Stick after Steer With');
   assert.ok(!rowsOf(windows, 'touch').includes('touch_stick'), 'no Touch rows on a PC');

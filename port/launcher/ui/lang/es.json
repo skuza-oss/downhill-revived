@@ -1,4 +1,8 @@
 {
+  "row.aa": "Antialiasing",
+  "row.aa.hint": "Suaviza los bordes. FXAA prioriza la velocidad y SMAA el detalle.",
+  "row.af": "Filtrado anisotrópico",
+  "row.af.hint": "Mantiene nítidas las texturas a lo largo de la pista.",
   "window.minimize": "Minimizar ventana",
   "window.close": "Cerrar ventana",
 

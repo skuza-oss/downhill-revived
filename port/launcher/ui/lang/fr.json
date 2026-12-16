@@ -1,4 +1,8 @@
 {
+  "row.aa": "Anticrénelage",
+  "row.aa.hint": "Lisse les contours. FXAA privilégie la vitesse, SMAA les détails.",
+  "row.af": "Filtrage anisotrope",
+  "row.af.hint": "Garde les textures de la piste nettes au loin.",
   "window.minimize": "Réduire la fenêtre",
   "window.close": "Fermer la fenêtre",
 

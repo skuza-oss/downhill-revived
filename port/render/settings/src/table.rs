@@ -156,6 +156,8 @@ pub const SETTINGS: &[Setting] = &[
     choice("fps", "DHD_FPS", &[c("60", "60 fps"), c("120", "120 fps"), c("144", "144 fps"), c("165", "165 fps"),
                                c("240", "240 fps"), c("monitor", "Monitor")], "60", "60"),
     switch("vsync", "DHD_VSYNC", SWITCH, "1", "0"),
+    choice("aa", "DHD_AA", &[c("off", "Off"), c("fxaa", "FXAA"), c("smaa", "SMAA")], "off", "off"),
+    choice("af", "DHD_AF", &[c("off", "Off"), c("2", "2x"), c("4", "4x"), c("8", "8x"), c("16", "16x")], "off", "off"),
     switch("perf_counter", "DHD_PERF_COUNTER", SWITCH, "0", "0"),
     switch("unlock_all", "DHD_UNLOCK_ALL", SWITCH, "0", "0"),
     // The touch controls on phones (finding 141, port/hle/touch.c; the TOUCH CONTROLS pages): the

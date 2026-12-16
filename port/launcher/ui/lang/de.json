@@ -1,4 +1,8 @@
 {
+  "row.aa": "Kantenglättung",
+  "row.aa.hint": "Glättet Kanten. FXAA ist schneller, SMAA erhält mehr Details.",
+  "row.af": "Anisotrope Filterung",
+  "row.af.hint": "Hält Texturen entlang der Strecke scharf.",
   "window.minimize": "Fenster minimieren",
   "window.close": "Fenster schließen",
 

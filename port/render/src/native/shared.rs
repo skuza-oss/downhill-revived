@@ -11,6 +11,19 @@
 //! Referee: `rustgs.py test ... -- --test native_textures` (N3).
 use crate::device::Gpu;
 
+/// The original HD pack samplers use 16x. Keep that default with the stock
+/// texture filter off. A selected level applies to both kinds of textures.
+pub(super) fn anisotropy() -> u16 {
+    static LEVEL: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
+    *LEVEL.get_or_init(|| match std::env::var("DHD_AF").as_deref() {
+        Ok("2") => 2,
+        Ok("4") => 4,
+        Ok("8") => 8,
+        Ok("16") => 16,
+        _ => 1,
+    })
+}
+
 pub struct NativeShared {
     /// Native.wgsl group 1: binding 0 a filterable float texture, binding 1 a filtering sampler
     /// (fragment stage).
@@ -24,7 +37,7 @@ pub struct NativeShared {
     /// wraps as CLAMP repeat does; textureLoad ignores samplers).
     pub repeat: wgpu::Sampler,
     /// The replacement samplers, indexed bilinear | U clamped << 1 | V clamped << 2 (as
-    /// gpu_native.inc's): trilinear minification, linear magnification and 16x anisotropy when
+    /// gpu_native.inc's): trilinear minification, linear magnification and the chosen anisotropy when
     /// bilinear, point magnification otherwise; clamped or repeating coordinates.
     pub replace: [wgpu::Sampler; 8],
     /// 1 x 1 RGBA8 ("native none"), never written (zeros).
@@ -107,6 +120,7 @@ impl NativeShared {
             anisotropy_clamp: 1,
             border_color: None,
         });
+        let pack_af = match anisotropy() { 1 => 16, level => level };
         let replace = std::array::from_fn(|i| {
             let address = |clamped: bool| if clamped { wgpu::AddressMode::ClampToEdge } else { wgpu::AddressMode::Repeat };
             let bilinear = i & 1 != 0;
@@ -121,7 +135,7 @@ impl NativeShared {
                 lod_min_clamp: 0.0,
                 lod_max_clamp: 32.0,
                 compare: None,
-                anisotropy_clamp: if bilinear { 16 } else { 1 },
+                anisotropy_clamp: if bilinear { pack_af } else { 1 },
                 border_color: None,
             })
         });

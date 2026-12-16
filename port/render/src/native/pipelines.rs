@@ -347,7 +347,10 @@ fn build(gpu: &Gpu, objects: &Sources, full: u64, d: &PipelineDesc) -> Result<wg
     };
     let targets = [Some(d.color.clone())];
     let texel_scale = key >> TEXEL_SCALE_SHIFT & 15;
-    let mut constants = Vec::with_capacity(2);
+    let mut constants = Vec::with_capacity(3);
+    if texels && super::shared::anisotropy() > 1 {
+        constants.push(("native_anisotropy", f64::from(super::shared::anisotropy())));
+    }
     if texel_scale != 0 {
         constants.push(("native_texel_scale", texel_scale as f64));
     }
