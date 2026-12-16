@@ -235,6 +235,9 @@
   "footer.back": "Atrás",
   "footer.tabs": "Pestañas",
 
+  "bind.diagram": "Elige un botón del mando y luego la asignación que quieres cambiar.",
+  "bind.test": "Probar mando",
+  "bind.stopTest": "Parar ({seconds} s)",
   "bind.title": "Asignaciones",
   "bind.keysHint": "Teclas según su lugar en el teclado. Esc siempre vuelve atrás y pausa.",
   "bind.padHint": "Según el lugar del botón en el mando. Todos los mandos de este jugador usan esta disposición.",

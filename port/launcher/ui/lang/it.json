@@ -235,6 +235,9 @@
   "footer.back": "Indietro",
   "footer.tabs": "Schede",
 
+  "bind.diagram": "Scegli un pulsante del controller, poi il comando da modificare.",
+  "bind.test": "Prova controller",
+  "bind.stopTest": "Ferma ({seconds} s)",
   "bind.title": "Comandi",
   "bind.keysHint": "Tasti secondo la loro posizione sulla tastiera. Esc torna sempre indietro e mette in pausa.",
   "bind.padHint": "Secondo la posizione del pulsante sul controller. Ogni controller di questo giocatore usa questa disposizione.",

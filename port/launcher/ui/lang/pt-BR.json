@@ -235,6 +235,9 @@
   "footer.back": "Voltar",
   "footer.tabs": "Abas",
 
+  "bind.diagram": "Selecione um botão no controle e depois o comando que quer alterar.",
+  "bind.test": "Testar controle",
+  "bind.stopTest": "Parar ({seconds} s)",
   "bind.title": "Teclas e botões",
   "bind.keysHint": "Teclas pela posição no teclado. Esc sempre volta e pausa.",
   "bind.padHint": "Pela posição do botão no controle. Todo controle deste jogador usa este layout.",

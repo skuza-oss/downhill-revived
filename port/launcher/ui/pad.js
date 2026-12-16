@@ -20,11 +20,12 @@ function focusable() {
   });
 }
 const area = (e) => e.closest('.rail, .main, .foot');
-const rowsOf = () => [$('tabs'), ...$('rows').querySelectorAll('.row:not(.off):not(.sticks-row):not(.bind-note)')];
+const rowsOf = () => [$('tabs'), ...$('rows').querySelectorAll('.row:not(.off):not(.sticks-row):not(.bind-note):not(.bind-intro)')];
 
 // A settings row's control: the chosen choice of a segmented one, else the first.
 function rowControl(row) {
   if (row.id === 'tabs') return row.querySelector('.on');
+  if (row.classList.contains('pad-view')) return row.querySelector('.pad-test') || row.querySelector('.slot');
   return row.querySelector('.seg .on') || row.querySelector('.seg button, select, .sw, input, .btn');
 }
 

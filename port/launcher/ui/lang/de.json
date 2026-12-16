@@ -235,6 +235,9 @@
   "footer.back": "Zurück",
   "footer.tabs": "Tabs",
 
+  "bind.diagram": "Wähle eine Taste auf dem Gamepad und dann die Belegung, die du ändern möchtest.",
+  "bind.test": "Controller testen",
+  "bind.stopTest": "Stopp ({seconds} s)",
   "bind.title": "Belegungen",
   "bind.keysHint": "Tasten nach ihrer Position auf der Tastatur. Esc geht immer zurück und pausiert.",
   "bind.padHint": "Nach der Position des Buttons am Controller. Jeder Controller dieses Spielers nutzt diese Belegung.",

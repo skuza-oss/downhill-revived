@@ -117,9 +117,9 @@ function stickIndicator(getDeadZone) {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, hgt);
-    const pad = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
+    const pad = bindingPad(bind.device);
     const dead = stickDeadZone(getDeadZone());
-    const a = pad ? pad.axes : [];
+    const a = bindingAxes(pad, bind.layouts?.[bind.device || 1]);
     drawStick(ctx, 0, t('stick.left'), a[0] ?? 0, a[1] ?? 0, dead, !!pad);
     drawStick(ctx, STICK_SIZE + 28, t('stick.right'), a[2] ?? 0, a[3] ?? 0, dead, !!pad);
     const text = t(pad ? 'stick.live' : 'stick.none');

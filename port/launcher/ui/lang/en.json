@@ -249,6 +249,9 @@
   "footer.back": "Back",
   "footer.tabs": "Tabs",
 
+  "bind.diagram": "Select a button on the pad, then choose a binding to change it.",
+  "bind.test": "Test controller",
+  "bind.stopTest": "Stop ({seconds}s)",
   "bind.title": "Bindings",
   "bind.keysHint": "Keys by their place on the keyboard. Esc always goes back and pauses.",
   "bind.padHint": "By the button's place on the controller. Every controller of this player uses this layout.",

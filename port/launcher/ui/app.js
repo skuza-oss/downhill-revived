@@ -72,6 +72,7 @@ const TABS = [
     { key: 'language', label: 'row.language', hint: 'row.language.hint', type: 'language', when: () => LANGUAGES.length > 1, hideOff: true },
   ]],
   ['controls', [
+    { type: 'bindingsHeader', needs: 'bindings' },
     { key: 'stick_dead_zone', label: 'row.deadZone', hint: 'row.deadZone.hint', type: 'select', needs: 'bindings' },
     { type: 'sticks', needs: 'bindings' },
     { key: 'prompts', label: 'row.prompts', hint: 'row.prompts.hint', type: 'seg', needs: 'bindings' },
@@ -139,6 +140,11 @@ const needsDisc = () => !get('iso') || !!state.discProblem;
 // ---------- pages ----------
 
 function show(page) {
+  if (page !== 'settings') {
+    const waiting = bind.capture;
+    stopBindingInput();
+    if (waiting) renderRows();
+  }
   for (const p of ['play', 'settings', 'notes', 'help']) $(`page-${p}`).hidden = p !== page;
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.page === page));
   document.body.dataset.page = page;  // style.css: the pad's Tabs hint on Settings
@@ -477,11 +483,13 @@ function discHint() {
 
 function renderRows() {
   if (!tabs[state.tab]) return;
+  if (tabs[state.tab][0] !== 'controls') stopBindingInput();
   const rows = tabs[state.tab][1].flatMap((row) => {
     if (row.type === 'sticks') {  // stick.js: the dead zone, live from the controller
       const { canvas, note } = stickIndicator(() => get('stick_dead_zone'));
       return el('div', { class: 'row sticks-row' }, el('div', { class: 'l' }, note), canvas);
     }
+    if (row.type === 'bindingsHeader') return bindingsHeader();
     if (row.type === 'bindings') return bindingsBlock();  // controls.js: keys and buttons
     const off = row.when ? !row.when() : false;
     if (off && row.hideOff) return [];

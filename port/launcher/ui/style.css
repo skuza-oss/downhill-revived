@@ -155,6 +155,42 @@ button.fact:hover { color: var(--snow); }
 .sticks-row { align-items: flex-start; padding: 12px 0; }
 .sticks-row .l small { margin-top: 0; max-width: 34ch; }
 canvas.sticks { flex: none; }
+/* Live controller and the selected action. Pad coordinates in controls.js use a 320 x 180 view. */
+.bind-devices .seg { width: 100%; flex-wrap: wrap; }
+.bind-devices .seg button { flex: 1 0 auto; padding: 6px 8px; }
+.row.pad-view { padding: 12px 0; gap: 22px; flex-wrap: wrap; }
+.pad-view .l { flex: 1 1 248px; }
+.pad-shell { position: relative; width: 320px; max-width: 100%; }
+.pad-shell svg { display: block; width: 100%; fill: var(--raise-hi); stroke: #594976; stroke-width: 1.5; }
+.pad-spot {
+  position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center;
+  width: 26px; height: 26px; border-radius: 50%; font-size: 18px; line-height: 1; color: var(--snow);
+  background: linear-gradient(to top, var(--ember) var(--pressure, 0%), var(--rail) var(--pressure, 0%));
+  box-shadow: 0 1px 2px #0d091e;
+}
+.pad-spot.shoulder { width: 58px; height: 21px; font-size: 12px; border-radius: 7px; }
+.pad-spot.menu { width: 50px; height: 21px; border-radius: 10px; font-size: 10px; }
+.pad-spot.arrow { width: 24px; height: 24px; font-size: 15px; border-radius: 5px; }
+.pad-spot.thumb { width: 44px; height: 44px; font-size: 11px; }
+.pad-spot.thumb span { width: 28px; line-height: 28px; border-radius: 50%; background: var(--raise-hi); color: var(--snow); }
+.pad-spot[aria-pressed=true] { box-shadow: 0 0 0 2px var(--ember); }
+.pad-spot:hover { box-shadow: 0 0 0 2px var(--gold); }
+.pad-spot.down { box-shadow: 0 0 0 1px var(--ember), 0 0 9px #f07c3a80; }
+.pad-spot.down span { color: var(--ink-on-ember); background: var(--ember); border-radius: 3px; }
+.pad-spot.thumb.down span { border-radius: 50%; }
+.pad-view strong { font-size: 17px; }
+.pad-slots, .pad-trial { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.pad-slots .btn.slot { flex: 1; min-width: 0; padding: 4px; white-space: normal; line-height: 1.15; }
+.pad-trial .btn { background: var(--raise-hi); height: 32px; font-size: 12px; padding: 0 10px; }
+.pad-trial .btn.testing { color: var(--ember-hi); }
+.pad-connected { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pad-hint { height: 2.8em; overflow-y: auto; }
+@media (max-width: 660px) {
+  .row.pad-view { justify-content: center; gap: 8px; }
+  .row.bind { flex-wrap: wrap; }
+  .row.bind .l { flex-basis: 100%; }
+  .row.bind .btn.slot { flex: 1; min-width: 0; }
+}
 /* the Controls tab's bindings (controls.js): a main and an alternate per button */
 .row.bind { min-height: 46px; gap: 10px; }
 .row.bind .l { margin-right: 10px; }

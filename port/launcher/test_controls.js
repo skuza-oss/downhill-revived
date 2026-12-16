@@ -73,12 +73,44 @@ const pad = c.bindingRows(schema, { inputs: [[2, 0], [1, 21], [0, 0]] }, 1, 1);
 assert.strictEqual(pad.length, 2);
 assert.deepStrictEqual([...pad[1].words], ['Cross', 'L2']);
 
+// The live diagram shows the mapped game buttons and their actual pressure, even if a
+// trigger is an alternate or the shoulder positions have been swapped.
+const p1 = { id: 'Xbox', axes: [0.6, -0.25, -1, 0], buttons: [{ value: 0 }, { value: 1 }] };
+const p2 = { id: 'PlayStation', axes: [], buttons: [] };
+p1.buttons[6] = { value: 0.42 };
+assert.strictEqual(c.bindingPad(2, [p1, p2]), p2);
+assert.strictEqual(c.bindingPad(4, [p1, p2]), null);
+assert.strictEqual(c.bindingPad(4, [p1]), p1);
+assert.strictEqual(c.bindingPad(1, []), null);
+assert.deepStrictEqual([...c.bindingAxes(p1, { invert: 1, swap_sticks: true })], [-1, 0, -0.6, -0.25]);
+assert.deepStrictEqual([...c.bindingAxes(null, {})], [0, 0, 0, 0]);
+const mapped = { inputs: [[1, 9], [21, 2], [0, 0]], swap_shoulders: 1 };
+assert.deepStrictEqual([...c.bindingLevels(schema, mapped, 1, p1)], [0.42, 1, 0]);
+assert.deepStrictEqual([...c.bindingLevels(schema, mapped, 1, null)], [0, 0, 0]);
+assert.deepStrictEqual([...c.bindingLevels(schema, layout, 0, null, new Set([0x58]))], [1, 0, 0]);
+assert.strictEqual(c.PAD_SPOTS.length, 16);
+sandbox.tabs = [['controls', []], ['graphics', []]];
+sandbox.state = { tab: 0 };
+sandbox.$ = () => ({ hidden: false });
+c.bind.testUntil = 15000;
+assert.strictEqual(c.bindCapturing(), true, 'testing blocks launcher navigation');
+sandbox.state.tab = 1;
+assert.strictEqual(c.bindCapturing(), false, 'other tabs stay usable');
+sandbox.state.tab = 0;
+sandbox.performance.now = () => 15000;
+assert.strictEqual(c.bindCapturing(), false, 'test times out');
+c.bind.testUntil = 20000;
+c.stopBindingInput();
+assert.strictEqual(c.bindCapturing(), false, 'test can be stopped early');
+
 // the launcher's own tables: the default layouts read as the game's old ones (docs/PLAYING.md)
 if (given) {
   const [keyboard, pad1] = given.state.layouts;
   const kb = c.bindingRows(given.schema, keyboard, 0, 2), p1 = c.bindingRows(given.schema, pad1, 1, 1);
   assert.strictEqual(kb.length, 24);
   assert.strictEqual(p1.length, 16);
+  assert.deepStrictEqual(p1.map((r) => r.label).join(' '),
+    'Cross Circle Square Triangle L1 R1 L2 R2 L3 R3 START SELECT Up Down Left Right', 'pad diagram order');
   assert.deepStrictEqual([...kb[0].words], ['Space', 'X']);
   assert.deepStrictEqual([...kb[3].words], ['S', 'Backspace']);
   assert.deepStrictEqual([...kb[15].words], ['Right', '']);

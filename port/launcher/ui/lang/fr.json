@@ -235,6 +235,9 @@
   "footer.back": "Retour",
   "footer.tabs": "Onglets",
 
+  "bind.diagram": "Choisis un bouton de la manette, puis la commande à modifier.",
+  "bind.test": "Tester la manette",
+  "bind.stopTest": "Arrêter ({seconds} s)",
   "bind.title": "Commandes",
   "bind.keysHint": "Touches selon leur place sur le clavier. Échap revient toujours en arrière et met en pause.",
   "bind.padHint": "Selon la place du bouton sur la manette. Toutes les manettes de ce joueur utilisent cette disposition.",

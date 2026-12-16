@@ -310,6 +310,7 @@ out of date). New findings: copy `TEMPLATE.md` to the next free number on the la
 | 283 | [touch: Classic's six shoulder buttons (#126) and HIDE in Edit Layout (#128)](283-touch-shoulders-hide.md) | current |  |
 | 284 | [two launcher settings (Stick, Graphics API) and the touch overlay drawn as triangles](284-launcher-settings-overlay.md) | current |  |
 | 286 | [RecompLauncher data folders and managed updates](286-recomplauncher-managed.md) | in progress |  |
+| 288 | [Interactive controller diagram in the launcher](288-controller-diagram.md) | in progress |  |
 | 075 | no file: the portable-core plan was numbered 075 on its branch and merged as 081 | renumbered | see 081 |
 | 113 | no file: the delta-time clock work was numbered 113 on its branch; the mixer's VBLANK time is in 139 | renumbered | see 139 |
 <!-- index:end -->

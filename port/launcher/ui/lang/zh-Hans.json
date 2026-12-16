@@ -233,6 +233,9 @@
   "footer.back": "返回",
   "footer.tabs": "标签页",
 
+  "bind.diagram": "在手柄上选择一个按钮，再选择要更改的绑定。",
+  "bind.test": "测试手柄",
+  "bind.stopTest": "停止（{seconds} 秒）",
   "bind.title": "按键设置",
   "bind.keysHint": "按键按其在键盘上的位置指定。Esc 始终用于返回和暂停。",
   "bind.padHint": "按按钮在手柄上的位置指定。该玩家的所有手柄都使用此布局。",
