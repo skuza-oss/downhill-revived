@@ -40,7 +40,7 @@ pub(crate) type EvaluateFeature = unsafe extern "C" fn(
     progress: *const c_void,
 ) -> u32;
 pub(crate) type ReleaseFeature = unsafe extern "C" fn(handle: *mut c_void) -> u32;
-type Shutdown = unsafe extern "C" fn(device: *mut c_void) -> u32;
+type Shutdown = unsafe extern "C" fn() -> u32;
 type LogCallback = unsafe extern "C" fn(message: *const u8, level: u32, feature: i32);
 
 /// `NVSDK_NGX_FeatureCommonInfo`.
@@ -286,7 +286,6 @@ unsafe extern "C" fn diagnostic(message: *const u8, _: u32, _: i32) {
 /// initialization of one feature must not hide the other's path from the driver.
 pub(crate) struct Core {
     _files: Vec<std::fs::File>,
-    device: usize,
     shutdown: Shutdown,
     layout: Layout,
     allocate: GetParams,
@@ -401,7 +400,10 @@ fn load_core(device: usize, sr: bool, warp: bool) -> Result<Core, String> {
     let create = export!("CreateFeature", CreateFeature);
     let evaluate = export!("EvaluateFeature", EvaluateFeature);
     let release = export!("ReleaseFeature", ReleaseFeature);
-    let shutdown = export!("Shutdown1", Shutdown);
+    // This process owns one NGX project on one device. The device-specific
+    // Shutdown1 faults inside the driver even after Init alone on 621.47.
+    // The process-wide export releases the same project cleanly (finding 291).
+    let shutdown = export!("Shutdown", Shutdown);
     // NGX retains search paths beyond init. One context per process device.
     let paths = Box::leak(
         paths
@@ -434,12 +436,11 @@ fn load_core(device: usize, sr: bool, warp: bool) -> Result<Core, String> {
     }
     let Some(layout) = probe(allocate, destroy) else {
         // SAFETY: Init succeeded but no client can use this layout.
-        unsafe { shutdown(device as _) };
+        unsafe { shutdown() };
         return Err("unknown NGX parameter layout".into());
     };
     Ok(Core {
         _files: files,
-        device,
         shutdown,
         layout,
         allocate,
@@ -503,7 +504,7 @@ pub(crate) fn shutdown(gpu: &Gpu) {
     }
     crate::dlss::shutdown(gpu);
     // SAFETY: exactly one shutdown for this successful Init_ProjectID.
-    let result = unsafe { (core.shutdown)(core.device as _) };
+    let result = unsafe { (core.shutdown)() };
     if !succeeded(result) {
         log(&format!("NGX shutdown failed: {result:#x}"));
     } else {

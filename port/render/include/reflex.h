@@ -8,4 +8,5 @@ void dhd_reflex_end(double began, const float *rotation, const float *projection
 void dhd_reflex_submit(double began);
 void dhd_reflex_submitted(void);
 void dhd_reflex_present(int start);
+void dhd_ngx_shutdown(void);
 #endif

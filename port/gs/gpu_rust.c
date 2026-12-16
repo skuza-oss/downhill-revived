@@ -56,6 +56,9 @@ extern void host_log_drain(void) __attribute__((weak));
 #include <stdlib.h>
 #include <string.h>
 #include "dhd_render.h"   /* -Iport/render/include */
+#if defined(_WIN32) && !defined(DHD_GS_TEST_BUILD)
+#include "reflex.h"
+#endif
 #include "dhd_render_ext.h"   /* dhdr_device_lost, dhdr_picture */
 #include "perf_log.h"     /* the perf: lines (finding 129) */
 #include "../host/host_end.h"   /* the render thread stops first at the end (finding 210) */
@@ -357,6 +360,9 @@ static int device_init(const GsWindow *window)
     host_end_add(HOST_END_REPORT, "startup record", startup_end);
 #endif
     if (!dhdr_device_init(&d)) return 0;
+#if defined(_WIN32) && !defined(DHD_GS_TEST_BUILD)
+    host_end_add(HOST_END_DEVICES, "NGX", dhd_ngx_shutdown);
+#endif
     device.made = 1;
     if (!(dhdr_device_features() & DHDR_FEAT_VULKAN)) d.flags &= ~(uint32_t)DHDR_DEV_VULKAN;  /* Vulkan did not start */
     device.flags = d.flags;
