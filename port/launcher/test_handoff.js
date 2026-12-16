@@ -270,7 +270,7 @@ async function appHandlers() {
 // The rows a platform's caps give (finding 284): Graphics API on Windows' launcher only (cap
 // graphics-api), next to Resolution; Stick on a touch device's Touch tab, dimmed while the D-pad
 // steers, as the game's TOUCH CONTROLS page dims it.
-function capsRows() {
+async function capsRows() {
   const page = pageWithApp(async () => new Promise(() => {}));
   const rowsOf = (caps, tab) => JSON.parse(vm.runInContext(`caps = new Set(${JSON.stringify(caps)});
     JSON.stringify((TABS.find(([k]) => k === '${tab}') || [0, []])[1].filter((r) => !r.needs || has(r.needs)).map((r) => r.key || r.label))`, page));
@@ -307,10 +307,21 @@ function capsRows() {
     return JSON.stringify({ disabled: seg.kids.map((b) => 'disabled' in b.attrs), saved }); })()`, page);
   assert.deepStrictEqual(JSON.parse(press(true)), { disabled: [true, true], saved: [] }, 'a dimmed Stick row saves nothing');
   assert.deepStrictEqual(JSON.parse(press(false)), { disabled: [false, false], saved: ['touch_stick=floating', 'touch_stick=fixed'] });
+  // Changing a select refreshes other rows immediately, even when its own hint is static.
+  // Starting on D-pad, choosing both must enable the two stick rows without changing tabs.
+  vm.runInContext(`state.schema.touch_steer = { choices: [['dpad', 'D-pad'], ['both', 'Stick + D-pad']] };
+    const touchRows = TABS.find(([k]) => k === 'touch')[1];
+    globalThis.refreshes = [];
+    save = async (key, value) => { state.settings[key] = value; };
+    renderRows = () => refreshes.push(['touch_stick', 'touch_stick_range'].every((key) => touchRows.find((r) => r.key === key).when()));
+    const steering = control(touchRows.find((r) => r.key === 'touch_steer'), false).kids[0];
+    steering.on.change({ target: { value: 'both' } });`, page);
+  await new Promise(setImmediate);
+  assert.strictEqual(vm.runInContext('JSON.stringify(refreshes)', page), '[true]', 'Stick + D-pad refreshes the stick rows');
 }
 
 (async () => {
-  capsRows();
+  await capsRows();
   await gateAlone();
   await tauri();
   await android();

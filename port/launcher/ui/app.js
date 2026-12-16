@@ -395,7 +395,8 @@ function control(row, off) {
       const show = row.option || ((v, text) => text);
       const s = el('select', { 'aria-label': name, disabled: off, onchange: (e) => {
         const opt = choices(row.key).find(([v]) => v === e.target.value);
-        save(row.key, e.target.value, label(opt[1])).then(() => { if (typeof row.hint === 'function') renderRows(); });
+        // Other rows can depend on this choice (Stick Range, Reflex, Frame Warp).
+        save(row.key, e.target.value, label(opt[1])).then(renderRows);
       } }, offered().map(([v, text]) => el('option', { value: v, selected: v === value }, show(v, text))));
       return el('div', { class: 'select' }, s, icon('i-down'));
     }
