@@ -104,13 +104,9 @@ static unsigned native_window_height(Native *n)
    one picture shows the CPU's copy. */
 static void native_rescale(Native *n)
 {
-    const char *scale = getenv("DHD_SCALE");
-    unsigned setting = 2;
-    if (scale && (!native_stricmp(scale, "window") || !native_stricmp(scale, "match"))) setting = 0;
-    else if (scale && atoi(scale) >= 1) setting = (unsigned)atoi(scale);
-    if (setting > NATIVE_SCALE_MAX) setting = NATIVE_SCALE_MAX;   /* native_create's */
+    unsigned setting = native_scale_setting(getenv("DHD_SCALE"), 0);   /* native_create's */
     n->scale_asked = setting;                                     /* for native_scale_report */
-    if (setting > n->scale_limit) setting = n->scale_limit;   /* native_scale_hold's */
+    if (native_scale_quarters(setting) > n->scale_limit * 4u) setting = n->scale_limit;   /* native_scale_hold's */
     if (setting == n->scale_setting) return;
     unsigned count = (unsigned)n->surface_count;
     uint8_t dropped[NATIVE_SURFACES] = {0};
@@ -131,7 +127,8 @@ static void native_rescale(Native *n)
     }
     n->scale_setting = setting;
     n->scale = 0;   /* native_picture: the setting, or the canvas's match */
-    if (setting) fprintf(stderr, "gs native: resolution scale now %u (DHD_SCALE)\n", setting);
+    char text[16];
+    if (setting) fprintf(stderr, "gs native: resolution scale now %s (DHD_SCALE)\n", native_scale_text(setting, text));
     else fprintf(stderr, "gs native: resolution scale now matching the canvas (DHD_SCALE)\n");
 }
 

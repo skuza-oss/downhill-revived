@@ -9,7 +9,7 @@ typedef struct { const char *value, *label; } SettingChoice;
 /* key: the dhd.ini key; env: the variable ("" none); builtin: the value without one. */
 typedef struct { const char *key, *env, *builtin; const SettingChoice *choices; int count; } SettingInfo;
 
-static const SettingChoice setting_choices_scale[] = {{"1", "1x"}, {"2", "2x"}, {"3", "3x"}, {"4", "4x"}, {"5", "5x"}, {"6", "6x"}, {"7", "7x"}, {"8", "8x"}, {"window", "Match window"}};
+static const SettingChoice setting_choices_scale[] = {{"1", "1x"}, {"1.25", "1.25x"}, {"1.5", "1.5x"}, {"1.75", "1.75x"}, {"2", "2x"}, {"3", "3x"}, {"4", "4x"}, {"5", "5x"}, {"6", "6x"}, {"7", "7x"}, {"8", "8x"}, {"window", "Match window"}};
 static const SettingChoice setting_choices_window[] = {{"windowed", "Window"}, {"borderless", "Borderless"}, {"fullscreen", "Fullscreen"}};
 static const SettingChoice setting_choices_size[] = {{"monitor", "Monitor size"}, {"896x672", "896x672"}, {"1280x960", "1280x960"}, {"1440x1080", "1440x1080"}, {"1280x720", "1280x720"}, {"1920x1080", "1920x1080"}, {"2560x1440", "2560x1440"}};
 static const SettingChoice setting_choices_widescreen[] = {{"0", "OFF"}, {"1", "ON"}};
@@ -56,7 +56,7 @@ static const SettingChoice setting_choices_launcher[] = {{"0", "OFF"}, {"1", "ON
 static const SettingChoice setting_choices_discord[] = {{"off", "OFF"}, {"on", "ON"}};
 
 static const SettingInfo setting_table[] = {
-    {"scale", "DHD_SCALE", "2", setting_choices_scale, 9},
+    {"scale", "DHD_SCALE", "2", setting_choices_scale, 12},
     {"window", "DHD_WINDOW", "windowed", setting_choices_window, 3},
     {"size", "", "896x672", setting_choices_size, 7},
     {"widescreen", "DHD_WIDESCREEN", "0", setting_choices_widescreen, 2},

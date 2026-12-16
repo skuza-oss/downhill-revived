@@ -20,6 +20,7 @@ use crate::device::Gpu;
 use crate::native::arenas::Arenas;
 use crate::native::convert::struct_bytes;
 use crate::native::pipelines::gputimes;
+use crate::native::scale;
 use crate::native::Native;
 use std::sync::{Arc, Mutex};
 
@@ -75,18 +76,19 @@ fn direct_allowed() -> bool {
     *ON.get_or_init(|| std::env::var("DHD_DIRECT_PRESENT").map_or(true, |v| v != "0"))
 }
 
-/// Whether the scanout of `d` (the 12 words, sizes already times the scale `s`) from a surface
-/// texture of `tw` x `th` pixels is a plain copy of one rectangle of that texture: no wrap at the
-/// 2048 pixels of the GS and nothing read outside the texture (the scanout shows black there). Its
-/// origin in the texture then.
+/// Whether the scanout of `d` (the 12 words, sizes already times the scale code `s`, scale.rs) from
+/// a surface texture of `tw` x `th` pixels is a plain copy of one rectangle of that texture: no wrap
+/// at the 2048 pixels of the GS and nothing read outside the texture (the scanout shows black
+/// there). Its origin in the texture then.
 fn plain_rect(d: &[u32; 12], s: u32, tw: u32, th: u32) -> Option<[u32; 2]> {
     let (ox, oy) = (d[3] & 2047, d[4] & 2047);
     let (w, h) = (d[5], if d[7] == 1 { d[6].div_ceil(2) } else { d[6] });
     if s == 0 || d[7] > 1 || w == 0 || h == 0 {
         return None;
     }
-    let (x1, y1) = (ox.checked_mul(s)?.checked_add(w)?, oy.checked_mul(s)?.checked_add(h)?);
-    (x1 <= 2048 * s && y1 <= 2048 * s && x1 <= tw && y1 <= th).then_some([ox * s, oy * s])
+    let (left, top, wrap) = (scale::px(ox as i32, s), scale::px(oy as i32, s), scale::px(2048, s));
+    let (x1, y1) = (left.checked_add(w)?, top.checked_add(h)?);
+    (x1 <= wrap && y1 <= wrap && x1 <= tw && y1 <= th).then_some([left, top])
 }
 
 pub struct Display {
@@ -290,10 +292,11 @@ impl Display {
     #[allow(clippy::too_many_arguments)]
     pub fn scanout(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, arenas: &mut Arenas, o: &ScanoutObjects,
                    source: &wgpu::TextureView, scale: u32, display: &[u32; 12]) -> bool {
-        // An upscaled display surface gives a picture as many times larger (native.wgsl).
+        // An upscaled display surface gives a picture as many times larger (native.wgsl); scale
+        // is a scale code (scale.rs): 1.5x makes a 640-pixel display 960 pixels wide.
         let mut d = *display;
-        d[5] = d[5].wrapping_mul(scale);
-        d[6] = d[6].wrapping_mul(scale);
+        d[5] = scale::px(d[5] as i32, scale);
+        d[6] = scale::px(d[6] as i32, scale);
         d[8] = scale;
         if !self.display_size(gpu, d[5], d[6]) {
             return false;
@@ -302,10 +305,15 @@ impl Display {
         // at most 32767. Thus the fast shader's dividend is below 65536.
         // ceil(65536 / divisor) overestimates its quotient by at most one;
         // one integer correction gives the exact remainder without GPU division.
-        let fast = (1..=8).contains(&scale) && d[5] <= 32768 && d[6] <= 32768;
+        // A fractional scale (finding 287) takes only this one: native_scanout divides by d[8].
+        let quarters = scale::quarters(scale);
+        let fast = (4..=32).contains(&quarters) && d[5] <= 32768 && d[6] <= 32768;
         if fast {
-            d[9] = 2048 * scale;
+            d[9] = scale::px(2048, scale);
             d[10] = 65536u32.div_ceil(d[9]);
+            d[11] = quarters;
+        } else if !scale::whole(scale) {
+            return false;
         }
         // A plain rectangle of the surface is not copied: the present samples it where it lies
         // (finding 247). The display texture keeps its size for what reads it (`materialize`).
@@ -444,6 +452,7 @@ impl Native {
 #[cfg(test)]
 mod tests {
     use super::plain_rect;
+    use crate::native::scale::QUARTERS;
 
     fn words(ox: u32, oy: u32, w: u32, h: u32, doubled: u32) -> [u32; 12] {
         [0, 0, 8, ox, oy, w, h, doubled, 0, 0, 0, 0]
@@ -468,6 +477,17 @@ mod tests {
         assert_eq!(plain_rect(&words(0, 0, 640, 448, 0), 1, 640, 256), None);
         assert_eq!(plain_rect(&words(8, 0, 640, 448, 0), 1, 640, 448), None);
         assert_eq!(plain_rect(&words(0, 0, 0, 448, 0), 1, 640, 448), None);
+    }
+
+    #[test]
+    fn fractional_scales() {
+        // 1.5x: a 640 x 448 display at (0, 16) is 960 x 672 from pixel row 24
+        assert_eq!(plain_rect(&words(0, 16, 960, 672, 0), QUARTERS | 6, 960, 1536), Some([0, 24]));
+        // 1.25x: GS row 3 starts at pixel 4 (the first centre past 3.75)
+        assert_eq!(plain_rect(&words(0, 3, 800, 560, 0), QUARTERS | 5, 800, 1280), Some([0, 4]));
+        // 1.75x wraps at 3584 pixels
+        assert_eq!(plain_rect(&words(1800, 0, 1120, 784, 0), QUARTERS | 7, 8192, 8192), None);
+        assert_eq!(plain_rect(&words(0, 0, 1120, 784, 0), QUARTERS | 7, 1120, 783), None);
     }
 }
 

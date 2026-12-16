@@ -30,7 +30,8 @@ void perf_wait_self(double seconds);
 /* The render thread's time inside the present (the surface's acquire and present: the GPU, the
    display or the compositor holding it back). */
 void perf_present_wait(double seconds);
-/* Before perf_presented: the renderer ("native" or "exact"), its scale, the picture's size (the
+/* Before perf_presented: the renderer ("native" or "exact"), its scale (a scale code,
+   port/gs/native_scale.h: 1.5x is written scale=1.5), the picture's size (the
    internal resolution), the window's drawable size and the part of it the picture fills. */
 void perf_render_size(const char *renderer, unsigned scale, unsigned pw, unsigned ph, unsigned ww, unsigned wh,
                       unsigned vw, unsigned vh);

@@ -4,7 +4,8 @@
 //! 3882d5576): a picture's `DhdrConvert`
 //! drawn by native.wgsl's `native_convert` compute pass into a converted texture (the
 //! `converted[64]` cache, one per conversion index, remade only when its size changes), each
-//! source slot's scale byte set in tex[3]; the constants go through the arena (1632 bytes).
+//! source slot's scale byte set in tex[3] (in quarters: 4 for 1x, 6 for 1.5x; finding 287); the
+//! constants go through the arena (1632 bytes).
 //!
 //! The caller (render.rs, N6) ends its open render pass first (native_end_pass) and passes the
 //! native objects it owns (`ConvertObjects`) and the four source surfaces as they stand
@@ -47,7 +48,7 @@ pub struct ConvertSource<'a> {
     pub view: Option<&'a wgpu::TextureView>,
     /// A Z (depth32float) surface.
     pub depth: bool,
-    /// Its resolution scale (1-4).
+    /// Its resolution scale code (scale.rs).
     pub scale: u32,
 }
 
@@ -118,7 +119,7 @@ impl Converts {
             return None;
         }
         let mut constants: DhdrConvertConstants = v.constants;
-        constants.tex[3] = 0; // each source's scale, a byte per slot
+        constants.tex[3] = 0; // each source's scale in quarters, a byte per slot
         let mut colour: [&wgpu::TextureView; 4] = [o.dummy_view; 4];
         let mut depth: [&wgpu::TextureView; 4] = [o.dummy_depth_view; 4];
         for (k, s) in sources.iter().enumerate() {
@@ -130,9 +131,9 @@ impl Converts {
                     } else {
                         colour[k] = view;
                     }
-                    s.scale
+                    crate::native::scale::quarters(s.scale)
                 }
-                None => 1,
+                None => 4,
             };
             constants.tex[3] |= scale << (k * 8);
         }

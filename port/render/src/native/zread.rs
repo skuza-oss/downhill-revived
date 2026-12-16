@@ -17,14 +17,16 @@ const SLOTS: usize = 3;
 const BYTES: u64 = (ZREAD_MAX * ZREAD_MAX * 4) as u64;
 
 pub(crate) const ZREAD_WGSL: &str = r#"
-struct Params { origin: vec2<u32>, size: vec2<u32>, scale: u32, pad0: u32, pad1: u32, pad2: u32 }
+struct Params { origin: vec2<u32>, size: vec2<u32>, quarters: u32, pad0: u32, pad1: u32, pad2: u32 }
 @group(0) @binding(0) var zread_source: texture_depth_2d;
 @group(0) @binding(1) var<storage, read_write> zread_out: array<u32>;
 @group(0) @binding(2) var<uniform> zread_params: Params;
 @compute @workgroup_size(8, 8, 1)
 fn zread(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= zread_params.size.x || id.y >= zread_params.size.y) { return; }
-    let p = (zread_params.origin + id.xy) * zread_params.scale + zread_params.scale / 2u;
+    // the middle of the GS pixel: floor((g + 0.5) * q / 4), g * s + s / 2 for a whole scale s
+    let q = zread_params.quarters;
+    let p = ((zread_params.origin + id.xy) * (2u * q) + q) / 8u;
     zread_out[id.y * zread_params.size.x + id.x] = bitcast<u32>(textureLoad(zread_source, vec2<i32>(p), 0));
 }
 "#;
@@ -100,8 +102,8 @@ impl Native {
         let gpu = self.gpu;
         let Some(s) = self.surfaces.get(index as usize) else { return 0 };
         let (Some(view), true) = (s.view.as_ref(), s.depth) else { return 0 };
-        let scale = s.scale.max(1);
-        let (cols, rows) = (s.size[0] / scale, s.size[1] / scale);
+        let scale = if s.scale == 0 { 1 } else { s.scale };
+        let (cols, rows) = (crate::native::scale::gs(s.size[0], scale), crate::native::scale::gs(s.size[1], scale));
         let [x, y, w, h] = rect;
         let w = w.min(ZREAD_MAX).min(cols.saturating_sub(x));
         let h = h.min(ZREAD_MAX).min(rows.saturating_sub(y));
@@ -124,7 +126,7 @@ impl Native {
         }
         let Some((layout, pipeline)) = self.zread.pipe.as_ref() else { return 0 };
         let Some(slot) = self.zread.slots.iter_mut().find(|s| s.status.is_none()) else { return 0 };
-        let params: [u32; 8] = [x, y, w, h, scale, 0, 0, 0];
+        let params: [u32; 8] = [x, y, w, h, crate::native::scale::quarters(scale), 0, 0, 0];
         let mut bytes = [0u8; 32];
         for (i, v) in params.iter().enumerate() {
             bytes[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());

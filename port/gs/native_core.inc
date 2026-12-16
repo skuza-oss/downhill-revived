@@ -50,6 +50,7 @@
 #include "gs_mesh.h"         /* translated VU1 mesh batches (native_mesh, finding 164) */
 #include "gs_strip.h"        /* the game's PACKED strips, read from the packet (native_strip, finding 197) */
 #include "perf_log.h"       /* the perf: lines' waits (finding 129; empty in the browser) */
+#include "native_scale.h"   /* scale codes: whole and fractional resolution scales (finding 287) */
 
 double host_wall_seconds(void); /* port/hle/host.c */
 
@@ -325,7 +326,8 @@ typedef struct Native {
     int card_shown;                  /* the last picture is a card: shown 4:3, the sides filled */
     unsigned movie_rows;             /* the shown picture is a movie in these rows of its middle; 0: not a movie */
     /* DHD_SCALE: wide surfaces (frame and Z buffers) are drawn this many times larger; 0 until
-       "match window" has seen the window. Narrow ones (the shadow and its blur) stay at 1x. */
+       "match window" has seen the window. Narrow ones (the shadow and its blur) stay at 1x. Scale
+       codes (native_scale.h): 1.25x, 1.5x and 1.75x are fractional ones. */
     unsigned scale_setting, scale;
     NativeConvertConstants convert_scratch;
     uint32_t *picture;                 /* DHD_SCREENSHOT of an upscaled picture */
@@ -2506,9 +2508,26 @@ static void native_wanted(const NativeSurface *s, unsigned want[2])
 {
     for (unsigned i = 0; i < 2; i++) {
         unsigned e = (unsigned)s->extent[i];
-        if (s->texture && s->size[i] / s->scale > e) e = s->size[i] / s->scale;
+        unsigned held = native_scale_gs(s->size[i], s->scale);
+        if (s->texture && held > e) e = held;
         want[i] = e < 64 ? 64 : e > 2048 ? 2048 : (e + 63) & ~63u;
     }
+}
+
+/* DHD_SCALE's setting as a scale code (native_scale.h): 1 to NATIVE_SCALE_MAX, 1.25, 1.5 or 1.75,
+   0 for "window" (or "match"), 2 when unset or not a scale; held to NATIVE_SCALE_MAX (said in
+   dhd.log when log). native_create's, and the browser's when the setting changes. */
+static unsigned native_scale_setting(const char *text, int log)
+{
+    if (text && (!native_stricmp(text, "window") || !native_stricmp(text, "match"))) return 0;
+    unsigned code = native_scale_parse(text);
+    if (!code) return 2;
+    if (native_scale_quarters(code) > NATIVE_SCALE_MAX * 4u) {
+        if (log) fprintf(stderr, "gs: resolution scale %u is more than this renderer draws; %u (DHD_SCALE)\n",
+                         code, NATIVE_SCALE_MAX);
+        code = NATIVE_SCALE_MAX;
+    }
+    return code;
 }
 
 void pacing_handed(double *due, double *began, double *handed);   /* port/hle/kernel.c, just-in-time frames */
@@ -3571,18 +3590,11 @@ static Native *native_create(NativeExact *exact)
     n->indexed = !n->interp && !(indexed && atoi(indexed) == 0);
     n->logs[1].state_version = UINT64_MAX;
     for (unsigned i = 0; i < 512; i++) n->owner[i] = n->top_owner[i] = -1;
-    /* DHD_SCALE (dhd.ini "scale"): 1 to NATIVE_SCALE_MAX (default 2), or "window" for the smallest
+    /* DHD_SCALE (dhd.ini "scale"): 1 to NATIVE_SCALE_MAX (default 2), 1.25, 1.5 or 1.75 (finding
+       287), or "window" for the smallest
        scale whose picture is as tall as the window. Upscaling draws only the pictures; the exact
        backend answering the game's reads stays at 1x. */
-    const char *scale = getenv("DHD_SCALE");
-    n->scale_setting = 2;
-    if (scale && (!native_stricmp(scale, "window") || !native_stricmp(scale, "match"))) n->scale_setting = 0;
-    else if (scale && atoi(scale) >= 1) n->scale_setting = (unsigned)atoi(scale);
-    if (n->scale_setting > NATIVE_SCALE_MAX) {
-        fprintf(stderr, "gs: resolution scale %u is more than this renderer draws; %u (DHD_SCALE)\n",
-                n->scale_setting, NATIVE_SCALE_MAX);
-        n->scale_setting = NATIVE_SCALE_MAX;
-    }
+    n->scale_setting = native_scale_setting(getenv("DHD_SCALE"), 1);
     return n;
 }
 
@@ -3645,7 +3657,8 @@ static void native_install(Gs *g, NativeExact *exact, Native *n, const char *api
     fprintf(stderr, "gs: native renderer (DHD_RENDER=native); exact GS only for the Z probe\n");
     fprintf(stderr, "gs: native renderer on %s\n", api);
     /* what was asked (the scale in use: "gs native: resolution scale" at the first picture) */
-    if (n->scale_asked) fprintf(stderr, "gs: resolution scale %u asked (DHD_SCALE)\n", n->scale_asked);
+    char asked[16];
+    if (n->scale_asked) fprintf(stderr, "gs: resolution scale %s asked (DHD_SCALE)\n", native_scale_text(n->scale_asked, asked));
     else fprintf(stderr, "gs: resolution scale matching the window asked (DHD_SCALE)\n");
     if (n->interp)
         fprintf(stderr, "gs: interpolated frames (DHD_INTERP=1), paced by %s\n", n->interp_hz ? "DHD_INTERP_HZ" : "vsync");

@@ -43,6 +43,7 @@ use crate::device::Gpu;
 use crate::native::arenas::Arenas;
 use crate::native::init::Objects;
 use crate::native::pipelines::gputimes;
+use crate::native::scale;
 use crate::native::shared::NativeShared;
 use crate::native::Native;
 
@@ -66,7 +67,7 @@ pub struct Surface {
     /// A colour surface's draw bind group (group 1 with the nearest sampler), made when first
     /// sampled (`group`).
     group: Option<wgpu::BindGroup>,
-    /// Its resolution scale (C decides it once).
+    /// Its resolution scale code (C decides it once; scale.rs).
     pub scale: u32,
     /// The texture's size in scaled pixels (0 x 0 without one).
     pub size: [u32; 2],
@@ -362,13 +363,13 @@ fn rect_passes(kit: &mut Kit, view: &wgpu::TextureView, size: [u32; 2], pipe: &w
 }
 
 /// native_blit's rectangle: where a w x h rectangle (GS pixels) at (x, y) of a surface at scale
-/// `tt` (its texture `size`) lands in texture pixels, and its constants for a source at scale
-/// `from` read at (sx, sy); None when nothing of it is on the surface.
+/// code `tt` (its texture `size`) lands in texture pixels, and its constants for a source at scale
+/// code `from` read at (sx, sy); None when nothing of it is on the surface.
 #[allow(clippy::too_many_arguments)]
 fn blit_rect(tt: u32, size: [u32; 2], from: u32, sx: i32, sy: i32, x: i32, y: i32, mut w: i32, mut h: i32)
              -> Option<Rect> {
     // C: int arithmetic on the GS pixel rectangle against the texture's size / scale.
-    let (tw, th) = ((size[0] / tt) as i32, (size[1] / tt) as i32);
+    let (tw, th) = (scale::gs(size[0], tt) as i32, scale::gs(size[1], tt) as i32);
     if x.wrapping_add(w) > tw {
         w = tw.wrapping_sub(x);
     }
@@ -378,12 +379,13 @@ fn blit_rect(tt: u32, size: [u32; 2], from: u32, sx: i32, sy: i32, x: i32, y: i3
     if w <= 0 || h <= 0 || x < 0 || y < 0 {
         return None;
     }
+    let ((left, width), (top, height)) = (scale::span(x, w, tt), scale::span(y, h, tt));
     Some(Rect {
-        map: [sx.wrapping_sub(x) as f32, sy.wrapping_sub(y) as f32, tt as f32, from as f32],
-        x: (x as u32).wrapping_mul(tt),
-        y: (y as u32).wrapping_mul(tt),
-        w: (w as u32).wrapping_mul(tt),
-        h: (h as u32).wrapping_mul(tt),
+        map: [sx.wrapping_sub(x) as f32, sy.wrapping_sub(y) as f32, scale::factor(tt), scale::factor(from)],
+        x: left,
+        y: top,
+        w: width,
+        h: height,
     })
 }
 
@@ -685,14 +687,14 @@ impl Surfaces {
             }
             return;
         }
-        let ss = s.scale as i32;
+        let ss = s.scale;
         let (sx, sy, x, y) = (k.sx, k.sy, k.x, k.y);
         let (mut w, mut h) = (k.w, k.h);
         if ss == 0 {
             return;
         }
-        let (sw, sh) = (s.size[0] as i32 / ss, s.size[1] as i32 / ss);
-        let (tw, th) = (t.size[0] as i32 / ss, t.size[1] as i32 / ss);
+        let (sw, sh) = (scale::gs(s.size[0], ss) as i32, scale::gs(s.size[1], ss) as i32);
+        let (tw, th) = (scale::gs(t.size[0], ss) as i32, scale::gs(t.size[1], ss) as i32);
         if sx.wrapping_add(w) > sw {
             w = sw.wrapping_sub(sx);
         }
@@ -710,9 +712,25 @@ impl Surfaces {
         }
         out.copies += 1;
         out.copy_px += w as u64 * h as u64;
-        let (bx, by) = ((sx * ss) as u32, (sy * ss) as u32);
-        let (bw, bh) = ((w * ss) as u32, (h * ss) as u32);
-        let (dx, dy) = ((x * ss) as u32, (y * ss) as u32);
+        let ((bx, bw), (by, bh)) = (scale::span(sx, w, ss), scale::span(sy, h, ss));
+        let (dx, dy) = (scale::px(x, ss), scale::px(y, ss));
+        if !scale::same_texels(sx.wrapping_sub(x), ss) || !scale::same_texels(sy.wrapping_sub(y), ss) {
+            // A fractional scale (finding 287) whose GS offset moves the texels' pattern: drawn
+            // through the blit, each texel from the one under its centre (from a copy in the
+            // scratch texture when the surface copies onto itself).
+            if si == ti {
+                if !self.scratch(kit, bx.wrapping_add(bw), by.wrapping_add(bh)) {
+                    return;
+                }
+                let (s, scratch) = (&self.list[si], self.scratch.as_ref().expect("scratch made"));
+                let texture = s.texture.as_ref().expect("checked above");
+                copy_box(kit.encoder, texture, s.size, bx, by, &scratch.texture, self.scratch_size, bx, by, bw, bh);
+                blit(kit, &scratch.view, ss, sx, sy, s, x, y, w, h);
+            } else if let Some(view) = &self.list[si].view {
+                blit(kit, view, ss, sx, sy, &self.list[ti], x, y, w, h);
+            }
+            return;
+        }
         if si == ti {
             if !self.scratch(kit, bx.wrapping_add(bw), by.wrapping_add(bh)) {
                 return;
@@ -788,10 +806,10 @@ impl Surfaces {
     fn alpha_upload(&mut self, kit: &mut Kit, k: &DhdrCommand, pixels: Option<&[u32]>) {
         let Some(ti) = surface_index(k.target) else { return };
         let ss = self.list[ti].scale;
-        let left = (k.x as u32).wrapping_mul(ss);
-        let top = (k.y as u32).wrapping_mul(ss);
-        let right = (k.x.wrapping_add(64) as u32).wrapping_mul(ss);
-        let bottom = (k.y.wrapping_add(32) as u32).wrapping_mul(ss);
+        let left = scale::px(k.x, ss);
+        let top = scale::px(k.y, ss);
+        let right = scale::px(k.x.wrapping_add(64), ss);
+        let bottom = scale::px(k.y.wrapping_add(32), ss);
         {
             let s = &self.list[ti];
             if s.texture.is_none() || s.depth {
@@ -815,10 +833,10 @@ impl Surfaces {
         if let Some(buffer) = kit.arenas.upload_buffer() {
             kit.encoder.copy_buffer_to_texture(upload_source(buffer, offset, stride, 32), at(import, 0, 0), extent(64, 32));
         }
-        let map = [k.x as f32, k.y as f32, ss as f32, 0.0];
+        let map = [k.x as f32, k.y as f32, scale::factor(ss), 0.0];
         let (gpu, layout, pipe) = (kit.gpu, kit.blit_layout, kit.upload_pipe);
         let bind = group(gpu, layout, &[view_entry(0, import_view), view_entry(1, &scratch.view)]);
-        rect_pass(kit, view, s.size, pipe, map, &bind, left, top, 64u32.wrapping_mul(ss), 32u32.wrapping_mul(ss));
+        rect_pass(kit, view, s.size, pipe, map, &bind, left, top, right.wrapping_sub(left), bottom.wrapping_sub(top));
     }
 
     /// A draw sampling its own target (surface `index`, the command's constants `c`): the region
@@ -834,7 +852,7 @@ impl Surfaces {
         }
         let (x, y) = (c.tex_offset[0], c.tex_offset[1]);
         let (mut w, mut h) = (c.tex_size[0] as i32, c.tex_size[1] as i32);
-        let (sw, sh) = ((s.size[0] / ss) as i32, (s.size[1] / ss) as i32);
+        let (sw, sh) = (scale::gs(s.size[0], ss) as i32, scale::gs(s.size[1], ss) as i32);
         if x.wrapping_add(w) > sw {
             w = sw.wrapping_sub(x);
         }
@@ -846,16 +864,15 @@ impl Surfaces {
         if x < 0 || y < 0 {
             return None;
         }
-        if !self.scratch(kit, (x.wrapping_add(w) as u32).wrapping_mul(ss), (y.wrapping_add(h) as u32).wrapping_mul(ss)) {
+        if !self.scratch(kit, scale::px(x.wrapping_add(w), ss), scale::px(y.wrapping_add(h), ss)) {
             return None;
         }
         let s = &self.list[index];
         let scratch = self.scratch.as_ref().expect("scratch made");
         if w != 0 && h != 0 {
             if let Some(texture) = &s.texture {
-                let (bx, by) = ((x as u32).wrapping_mul(ss), (y as u32).wrapping_mul(ss));
-                copy_box(kit.encoder, texture, s.size, bx, by, &scratch.texture, self.scratch_size, bx, by,
-                         (w as u32).wrapping_mul(ss), (h as u32).wrapping_mul(ss));
+                let ((bx, bw), (by, bh)) = (scale::span(x, w, ss), scale::span(y, h, ss));
+                copy_box(kit.encoder, texture, s.size, bx, by, &scratch.texture, self.scratch_size, bx, by, bw, bh);
             }
         }
         out.self_copies += 1;

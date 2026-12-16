@@ -38,6 +38,7 @@ use crate::abi::*;
 use crate::device::Gpu;
 use crate::native::arenas::Arenas;
 use crate::native::convert::{ConvertObjects, ConvertSource};
+use crate::native::scale;
 use crate::native::scanout::ScanoutObjects;
 use crate::native::pipelines::{gputimes, without_kept_colour, MESH, MESH_TWO_SIDED, SPEC_SHIFT, TEXELS, TEXEL_SCALE_SHIFT, VARIANT_ALPHA_ONLY, VARIANT_DUAL, VARIANT_PLAIN, VARIANT_RGB_A128};
 use crate::native::shared::NativeShared;
@@ -321,9 +322,9 @@ struct PassState {
 }
 
 /// The pixels draw `first..first + count` of `vertices` (through `indices` when given) can touch: its
-/// vertices' bounding box at `scale`, one pixel wider, cut to the scissor (left, top, width, height);
+/// vertices' bounding box at scale code `code`, one pixel wider, cut to the scissor (left, top, width, height);
 /// left, top, right, bottom. DHD_PASS_TRACE.
-fn draw_bounds(vertices: &[DhdrVertex], indices: Option<&[u32]>, first: u32, count: u32, scale: u32,
+fn draw_bounds(vertices: &[DhdrVertex], indices: Option<&[u32]>, first: u32, count: u32, code: u32,
                scissor: [u32; 4]) -> Option<[u32; 4]> {
     let (mut l, mut t, mut r, mut b) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for i in first..first.saturating_add(count) {
@@ -333,7 +334,7 @@ fn draw_bounds(vertices: &[DhdrVertex], indices: Option<&[u32]>, first: u32, cou
         }?;
         l = l.min(v.x); t = t.min(v.y); r = r.max(v.x); b = b.max(v.y);
     }
-    let s = scale as f32;
+    let s = scale::factor(code);
     let clip = |v: f32, lo: u32, hi: u32| (v.max(lo as f32).min(hi as f32)) as u32;
     let [x, y, w, h] = scissor;
     let (l, t) = (clip((l * s).floor() - 1.0, x, x + w), clip((t * s).floor() - 1.0, y, y + h));
@@ -943,19 +944,21 @@ impl Native {
                                 v.vertex_bytes, v.indices.as_ref());
             }
             let mut constants = k.constants;
-            constants.scale = big_t | big_s << 8 | big_s.min(big_t) << 16;
+            // Scale codes (scale.rs): whole scales as target | texture << 8 | sampled << 16, as
+            // always; a fractional one in quarters (finding 287).
+            constants.scale = scale::draw_word(big_t, big_s);
             // The attachment's size in GS pixels: native_vertex maps GS pixels onto it (D3D11 keeps
             // a 2048 x 2048 GS pixel viewport, larger than the target; WebGPU allows no such one).
-            constants.target = [tw as f32 / big_t as f32, th as f32 / big_t as f32];
+            let factor = scale::factor(big_t);
+            constants.target = [tw as f32 / factor, th as f32 / factor];
             let offset = self.pass.constants(&mut self.arenas, &constants);
             if self.pass.pass.is_none() {
                 continue;
             }
-            let t = big_t as i32;
-            let left = k.scissor[0].wrapping_mul(t).max(0);
-            let top = k.scissor[1].wrapping_mul(t).max(0);
-            let right = k.scissor[2].wrapping_mul(t).min(tw as i32);
-            let bottom = k.scissor[3].wrapping_mul(t).min(th as i32);
+            let left = scale::px_i(k.scissor[0], big_t).max(0);
+            let top = scale::px_i(k.scissor[1], big_t).max(0);
+            let right = scale::px_i(k.scissor[2], big_t).min(tw as i32);
+            let bottom = scale::px_i(k.scissor[3], big_t).min(th as i32);
             if right <= left || bottom <= top {
                 continue;
             }
@@ -995,6 +998,7 @@ impl Native {
             let source_scale = constants.scale >> 8 & 255;
             let resolution = constants.scale >> 16 & 255;
             let texel_scale = if constants.flags & (1 | 2048) == 1 && source_scale == resolution
+                && constants.scale & scale::DRAW_QUARTERS == 0
                 && source_scale <= 8 && source_scale.is_power_of_two() { source_scale } else { 0 };
             let spec = if crate::native::pipelines::spec_enabled() {
                 let c = &constants;

@@ -125,6 +125,7 @@ pub mod native {
     pub mod pipelines;
     pub mod present;
     pub mod render;
+    pub mod scale;
     pub mod scanout;
     pub mod shared;
     pub mod surface_read;

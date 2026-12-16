@@ -39,6 +39,7 @@
 #include "../runtime/portable.h"
 #include "menu_page.h"
 #include "../include/fps.h"
+#include "../gs/native_scale.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -188,6 +189,8 @@ static void choices_build(void)
 {
     const char *most = host_getenv("DHD_SCALE_MAX"), *mode = host_getenv("DHD_MONITOR_MODE");
     const char *why = host_getenv("DHD_SCALE_MAX_REASON");
+    const char *renderer = host_getenv("DHD_RENDER");
+    int exact = renderer && !strcmp(renderer, "exact");
     scale_limit = most && atoi(most) > 0 ? atoi(most) : 0;
     scale_why = why && !strcmp(why, "memory") ? "GPU memory" : why && !strcmp(why, "texture") ? "GPU texture size" : NULL;
     /* a phone's limit (NATIVE_PHONE_SCALE_MAX) is the same on every phone: the scales over it aren't offered */
@@ -206,7 +209,11 @@ static void choices_build(void)
         for (int j = 0; j < info->count && r->count < MAX_CHOICES; j++) {
             SettingChoice c = info->choices[j];
             int number = atoi(c.value);
-            if (i == RESOLUTION && number > max_scale) continue;
+            if (i == RESOLUTION) {
+                unsigned code = native_scale_parse(c.value);
+                if (exact && (code & NATIVE_SCALE_QUARTERS)) continue;
+                if (native_scale_quarters(code) > (unsigned)max_scale * 4u) continue;
+            }
             if (i == RATE && number > port_fps_max()) continue;
             if (i == SIZE && !strcmp(c.value, "monitor")) continue;
             r->choices[r->count++] = c;
@@ -344,15 +351,20 @@ static void scale_note(const Row *r, char *value, size_t size)
 {
     if (r->selected < 0 || !scale_limit) return;
     const char *choice = r->choices[r->selected].value;
-    int asked = atoi(choice), used = host_service_gs_scale(0), running = r->selected == r->running;
+    unsigned asked = native_scale_parse(choice), used = (unsigned)host_service_gs_scale(0);
+    int running = r->selected == r->running;
+    char text[16];
     char why[24] = "";
     if (scale_why) snprintf(why, sizeof why, ": %s", scale_why);
     size_t at = strlen(value);
-    if (asked > scale_limit)
-        snprintf(value + at, size - at, running ? " (running %dx%s)" : " (runs at %dx%s)",
-                 running && used ? used : scale_limit, why);
-    else if (!asked && running && used)
-        snprintf(value + at, size - at, " (%dx%s)", used, host_service_gs_scale(1) > used ? why : "");
+    if (native_scale_quarters(asked) > (unsigned)scale_limit * 4u)
+        snprintf(value + at, size - at, running ? " (running %sx%s)" : " (runs at %sx%s)",
+                 native_scale_text(running && used ? used : (unsigned)scale_limit, text), why);
+    else if (!asked && running && used) {
+        unsigned wanted = (unsigned)host_service_gs_scale(1);
+        snprintf(value + at, size - at, " (%sx%s)", native_scale_text(used, text),
+                 native_scale_quarters(wanted) > native_scale_quarters(used) ? why : "");
+    }
 }
 
 /* A row on the page: "Label:  < Value >", "*" after it while it waits for the next start; no

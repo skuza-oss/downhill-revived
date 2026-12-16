@@ -223,6 +223,8 @@ def host_tests():
                            ROOT / 'port/ios/tests/test_launcher_order.c'], calls_dir, includes=[ROOT / 'port'])
     # the render gate a phone's background holds (port/gs/render_gate.h, finding 227)
     run('render-gate', [GS / 'test_render_gate.c'])
+    # the native renderer's scale codes: whole and fractional scales (port/gs/native_scale.h, finding 287)
+    run('native-scale', [GS / 'test_native_scale.c'])
     # a phone's app back from the background: the came-back flag, the touch pause offline only, the
     # snapshot clock standing once (port/host/app_away.c, finding 227)
     run('app-away', [ROOT / 'port/host/app_away.c', HLE / 'touch.c', ROOT / 'port/host/test_app_away.c'])

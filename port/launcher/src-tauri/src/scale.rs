@@ -19,10 +19,10 @@ use std::path::Path;
 const PREFIX: &str = "gs native: resolution scale ";
 
 /// The line's answer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ScaleReport {
     /// The scale the pictures were drawn at.
-    pub used: u32,
+    pub used: f32,
     /// What was asked for: a scale ("8"), or "window" for the window's match.
     pub asked: String,
     /// The largest scale this GPU takes.
@@ -35,11 +35,15 @@ pub struct ScaleReport {
 pub fn parse(line: &str) -> Option<ScaleReport> {
     let rest = line.trim_end().strip_prefix(PREFIX)?;
     let (used, rest) = rest.split_once('x')?;
-    let used = used.parse().ok()?;
+    let scale = |s: &str| match s {
+        "1.25" | "1.5" | "1.75" => s.parse::<f32>().ok(),
+        _ => s.parse::<u32>().ok().map(|i| i as f32),
+    };
+    let used = scale(used)?;
     let rest = rest.strip_prefix(", capped").unwrap_or(rest).strip_prefix(": ")?;
     let (asked, rest) = rest.split_once(" asked")?;
     let asked = match asked.strip_suffix('x') {
-        Some(n) => n.parse::<u32>().ok()?.to_string(),
+        Some(n) => scale(n)?.to_string(),
         None if asked == "window" || asked == "canvas" => "window".to_string(),
         None => return None,
     };
@@ -98,7 +102,7 @@ mod tests {
     use super::*;
 
     fn report(used: u32, asked: &str, limit: u32, reason: Option<&'static str>) -> Option<ScaleReport> {
-        Some(ScaleReport { used, asked: asked.into(), limit, reason })
+        Some(ScaleReport { used: used as f32, asked: asked.into(), limit, reason })
     }
 
     /// The lines as native_scale_report writes them.
@@ -122,6 +126,12 @@ mod tests {
                    report(4, "window", 4, Some("memory")));
         assert_eq!(parse("gs native: resolution scale 4x, capped: 8x asked, this GPU allows up to 4x (largest texture: 8192 pixels a side)"),
                    report(4, "8", 4, Some("texture")));
+        for n in ["1.25", "1.5", "1.75"] {
+            let r = parse(&format!("gs native: resolution scale {n}x: {n}x asked, this GPU allows up to 2x")).unwrap();
+            assert_eq!(r.used, n.parse::<f32>().unwrap());
+            assert_eq!(r.asked, n);
+        }
+        assert!(parse("gs native: resolution scale NaNx: 2x asked, this GPU allows up to 2x").is_none());
         // other lines
         assert_eq!(parse("gs native: resolution scale now 4 (DHD_SCALE)"), None);
         assert_eq!(parse("gs: resolution scale 9 is more than this renderer draws; 8 (DHD_SCALE)"), None);

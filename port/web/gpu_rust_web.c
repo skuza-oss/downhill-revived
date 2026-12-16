@@ -218,11 +218,11 @@ __attribute__((export_name("web_present"))) int web_present(uint32_t canvas_w, u
 }
 
 /* Draws (the native renderer's when it runs), dispatches, readbacks and submits so far (the page's
-   status line); 4: the native renderer's resolution scale (0 in exact mode). */
+   status line); 4: resolution in quarters, so both workers can use integer counters (0 in exact mode). */
 __attribute__((export_name("web_gpu_stats"))) uint32_t web_gpu_stats(int which)
 {
     if (!web) return 0;
-    if (which == 4) return web->native ? web->native->scale : 0;
+    if (which == 4) return web->native ? native_scale_quarters(web->native->scale) : 0;
     if (which == 0 && web->native) return (uint32_t)web->native->stats.draws;
     const Exact *e = &web->e;
     return (uint32_t)(which == 0 ? e->draws : which == 1 ? e->dispatches : which == 2 ? e->reads : e->submits);

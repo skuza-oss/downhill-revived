@@ -8,13 +8,19 @@
 //! rectangle here: the surface's scaled texels are copied to a buffer and mapped (natively the begin
 //! blocks until mapped; in the browser C waits in web_gpu_await between begin and finish), and the
 //! finish gives one RGBA8 word per GS pixel, the mean of its scale x scale block, in the bytes C's
-//! CT32 import puts in a surface (native_import_page: R G B A, the GS alpha as it is).
+//! CT32 import puts in a surface (native_import_page: R G B A, the GS alpha as it is). At a
+//! fractional scale (finding 287) a GS pixel's block is the 1 or 2 x 1 or 2 texels the scale gives
+//! it (scale.rs `span`).
 use crate::abi::DhdrNative;
 use crate::exact::readback::{map_start, MapStatus};
+use crate::native::scale;
 use crate::native::Native;
 
-/// The read in flight: GS pixels w x h, the surface's scale, the buffer's row stride in bytes.
+/// The read in flight: GS pixels w x h from (x, y), the surface's scale code, the buffer's row
+/// stride in bytes.
 pub struct Reading {
+    x: u32,
+    y: u32,
     w: u32,
     h: u32,
     scale: u32,
@@ -36,15 +42,15 @@ impl Native {
         if s.depth {
             return None;
         }
-        let scale = s.scale.max(1);
-        let (cols, rows) = (s.size[0] / scale, s.size[1] / scale);
+        let scale = if s.scale == 0 { 1 } else { s.scale };
+        let (cols, rows) = (scale::gs(s.size[0], scale), scale::gs(s.size[1], scale));
         let [x, y, w, h] = rect;
         let w = w.min(cols.saturating_sub(x));
         let h = h.min(rows.saturating_sub(y));
         if w == 0 || h == 0 {
             return None;
         }
-        let (tw, th) = (w * scale, h * scale);
+        let ((left, tw), (top, th)) = (scale::span(x as i32, w as i32, scale), scale::span(y as i32, h as i32, scale));
         let stride = (tw * 4 + 255) & !255;
         let bytes = stride as u64 * th as u64;
         let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -58,7 +64,7 @@ impl Native {
             wgpu::TexelCopyTextureInfo {
                 texture,
                 mip_level: 0,
-                origin: wgpu::Origin3d { x: x * scale, y: y * scale, z: 0 },
+                origin: wgpu::Origin3d { x: left, y: top, z: 0 },
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::TexelCopyBufferInfo {
@@ -73,7 +79,7 @@ impl Native {
         if let Err(err) = crate::exact::readback::wait(gpu) {
             crate::host::log(&format!("dhd_render: native surface read: {err}"));
         }
-        self.surface_read = Some(Reading { w, h, scale, stride, bytes, buffer, status });
+        self.surface_read = Some(Reading { x, y, w, h, scale, stride, bytes, buffer, status });
         Some((w, h))
     }
 
@@ -97,22 +103,7 @@ impl Native {
         }
         {
             let mapped = r.buffer.get_mapped_range(0..r.bytes);
-            let (s, n) = (r.scale as usize, (r.scale * r.scale) as u32);
-            for y in 0..r.h as usize {
-                for x in 0..r.w as usize {
-                    let mut sum = [0u32; 4];
-                    for j in 0..s {
-                        let at = (y * s + j) * r.stride as usize + x * s * 4;
-                        for texel in mapped[at..at + s * 4].chunks_exact(4) {
-                            for c in 0..4 {
-                                sum[c] += texel[c] as u32;
-                            }
-                        }
-                    }
-                    let mean = |c: usize| (sum[c] + n / 2) / n;
-                    pixels[y * r.w as usize + x] = mean(0) | mean(1) << 8 | mean(2) << 16 | mean(3) << 24;
-                }
-            }
+            block_means(&mapped, r.stride as usize, [r.x, r.y, r.w, r.h], r.scale, pixels);
         } // the mapped view drops before unmap
         r.buffer.unmap();
         true
@@ -121,6 +112,32 @@ impl Native {
     /// The size the read in flight returns (0, 0 when none).
     pub fn surface_read_size(&self) -> (u32, u32) {
         self.surface_read.as_ref().map_or((0, 0), |r| (r.w, r.h))
+    }
+}
+
+/// The GS pixels `rect` (x, y, w, h) from `mapped`, their texels from the first of GS pixel (x, y)
+/// on, rows `stride` bytes apart, at scale code `code`: each the rounded mean of its block, into
+/// `pixels` (w * h, row-major).
+fn block_means(mapped: &[u8], stride: usize, rect: [u32; 4], code: u32, pixels: &mut [u32]) {
+    let [x0, y0, w, h] = rect;
+    let (left, top) = (scale::px(x0 as i32, code), scale::px(y0 as i32, code));
+    for y in 0..h {
+        let (row, rows) = scale::span((y0 + y) as i32, 1, code);
+        for x in 0..w {
+            let (col, cols) = scale::span((x0 + x) as i32, 1, code);
+            let n = rows * cols;
+            let mut sum = [0u32; 4];
+            for j in 0..rows as usize {
+                let at = (row - top) as usize * stride + j * stride + (col - left) as usize * 4;
+                for texel in mapped[at..at + cols as usize * 4].chunks_exact(4) {
+                    for c in 0..4 {
+                        sum[c] += texel[c] as u32;
+                    }
+                }
+            }
+            let mean = |c: usize| (sum[c] + n / 2) / n;
+            pixels[(y * w + x) as usize] = mean(0) | mean(1) << 8 | mean(2) << 16 | mean(3) << 24;
+        }
     }
 }
 
@@ -171,4 +188,48 @@ pub unsafe extern "C" fn dhdr_native_surface_read_finish(n: *mut DhdrNative, pix
         let pixels = unsafe { std::slice::from_raw_parts_mut(pixels, w as usize * h as usize) };
         n.surface_read_finish(pixels) as i32
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::block_means;
+    use crate::native::scale::QUARTERS;
+
+    /// A texture of `tw` x `th` texels where texel (i, j) is i | j << 8 | 0x7F << 16 | 0xFF << 24.
+    fn texels(tw: usize, th: usize) -> Vec<u8> {
+        let mut b = Vec::new();
+        for j in 0..th {
+            for i in 0..tw {
+                b.extend_from_slice(&[i as u8, j as u8, 0x7F, 0xFF]);
+            }
+        }
+        b
+    }
+
+    #[test]
+    fn whole_scale_blocks() {
+        // 2x: GS pixel (1, 0) is texels 2-3 x 0-1: means 2.5 -> 3 and 0.5 -> 1 (rounded half up)
+        let t = texels(8, 4);
+        let mut out = [0u32; 4];
+        block_means(&t, 8 * 4, [0, 0, 4, 1], 2, &mut out);
+        assert_eq!(out[1], 3 | 1 << 8 | 0x7F << 16 | 0xFF << 24);
+        assert_eq!(out[3], 7 | 1 << 8 | 0x7F << 16 | 0xFF << 24);
+    }
+
+    #[test]
+    fn fractional_blocks() {
+        // 1.5x from GS (1, 1): GS columns 1, 2, 3 start at texels 1, 3, 4 (widths 2, 1, 2); the
+        // buffer starts at texel (1, 1)
+        let (tw, th) = (5, 4);
+        let full = texels(8, 8);
+        let mut part = Vec::new();
+        for j in 1..1 + th {
+            part.extend_from_slice(&full[(j * 8 + 1) * 4..(j * 8 + 1 + tw) * 4]);
+        }
+        let mut out = [0u32; 3];
+        block_means(&part, tw * 4, [1, 1, 3, 1], QUARTERS | 6, &mut out);
+        // GS row 1 is texel rows 1-2: mean 1.5 -> 2
+        let rgba = |r: u32| r | 2 << 8 | 0x7F << 16 | 0xFF << 24;
+        assert_eq!(out, [rgba(2), rgba(3), rgba(5)]);
+    }
 }

@@ -321,7 +321,7 @@ async function start(m) {
       if (now - lastReport >= 1000) {
         post('status', { field, fps: (field - lastField) * 1000 / (now - lastReport), shown, size: size ? `${size >>> 16}x${size & 0xffff}` : '-',
           draws: stats(0), dispatches: stats(1), reads: stats(2), riding, sound: +(soundFrames / 48000).toFixed(1),
-          renderer: 'rust', submits: stats(3), scale: stats(4), workers: threaded ? 3 : 1 });
+          renderer: 'rust', submits: stats(3), scale: stats(4) / 4, workers: threaded ? 3 : 1 });
         lastReport = now; lastField = field;
       }
       due = Math.max(due + period, now - 4 * period);

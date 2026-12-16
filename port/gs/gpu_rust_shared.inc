@@ -132,7 +132,7 @@ static void native_texture_release(NativeTexture *t)
 static int native_surface_resources(Native *n, NativeSurface *s, const unsigned want[2])
 {
     if (!s->scale) s->scale = s->bw >= NATIVE_SCALED_BW ? n->scale : 1;
-    unsigned w = want[0] * s->scale, h = want[1] * s->scale;
+    unsigned w = native_scale_px(want[0], s->scale), h = native_scale_px(want[1], s->scale);
     if (s->texture && s->size[0] >= w && s->size[1] >= h) return 1;
     uint32_t size[2] = {0, 0};
     if (!dhdr_native_surface(n->r, (uint32_t)(s - n->surfaces), s->scale, w, h, s->depth, size)) return s->texture != 0;
@@ -160,7 +160,8 @@ static unsigned native_match_window(Native *n, const NativeFrame *f, unsigned *w
 
 /* The scale the pictures are drawn at ([0]) and the one asked for ([1]: DHD_SCALE's, or the window's
    match before the limit), from the first picture on (0 before), for the PC SETTINGS page (x64:
-   host_service_gs_scale). Written by the render thread, read by the game's. */
+   host_service_gs_scale). Scale codes (native_scale.h): 1.5x is NATIVE_SCALE_QUARTERS | 6. Written
+   by the render thread, read by the game's. */
 static volatile unsigned native_scale_now[2];
 
 /* dhd.log's line for the scale the pictures are drawn at, once native_picture knows it: the scale,
@@ -170,11 +171,12 @@ static volatile unsigned native_scale_now[2];
    allows (port/launcher/src-tauri/src/scale.rs): keep its words. */
 static void native_scale_report(Native *n, unsigned wanted, const char *window)
 {
-    char asked[64], why[192] = "";
-    if (n->scale_asked) snprintf(asked, sizeof asked, "%ux asked", n->scale_asked);
+    char asked[64], why[192] = "", text[16], used[16];
+    if (n->scale_asked) snprintf(asked, sizeof asked, "%sx asked", native_scale_text(n->scale_asked, text));
     else snprintf(asked, sizeof asked, "%s asked%s", NATIVE_WINDOW, window);
     if (n->scale_reason == NATIVE_SCALE_MEMORY) {
-        unsigned over = wanted > n->scale_limit ? wanted : n->scale_limit + 1;
+        /* (the limit is whole, at least 4: a fractional scale is never over it) */
+        unsigned over = native_scale_quarters(wanted) > n->scale_limit * 4u ? wanted : n->scale_limit + 1;
         snprintf(why, sizeof why, " (graphics memory: %ux needs %llu MiB, over the %llu MiB budget, half of the %llu MiB the GPU has)",
                  over, (unsigned long long)((uint64_t)over * over * NATIVE_SCALED_BYTES >> 20),
                  (unsigned long long)(n->scale_memory >> 21), (unsigned long long)(n->scale_memory >> 20));
@@ -182,8 +184,9 @@ static void native_scale_report(Native *n, unsigned wanted, const char *window)
         snprintf(why, sizeof why, " (largest texture: %u pixels a side)", (unsigned)dhdr_device_max_texture());
     else if (n->scale_reason == NATIVE_SCALE_PHONE)
         snprintf(why, sizeof why, " (phones: up to %ux)", NATIVE_PHONE_SCALE_MAX);
-    fprintf(stderr, "gs native: resolution scale %ux%s: %s, this GPU allows up to %ux%s\n", n->scale,
-            n->scale < wanted ? ", capped" : "", asked, n->scale_limit, why);
+    fprintf(stderr, "gs native: resolution scale %sx%s: %s, this GPU allows up to %ux%s\n",
+            native_scale_text(n->scale, used),
+            native_scale_quarters(n->scale) < native_scale_quarters(wanted) ? ", capped" : "", asked, n->scale_limit, why);
 }
 
 /* One picture: the field's commands (with these vertices) drawn and scanned out, then
@@ -339,7 +342,7 @@ static void native_scale_hold(Native *n, uint64_t memory)
     n->scale_limit = limit;
     n->scale_memory = memory;
     n->scale_asked = n->scale_setting;
-    if (n->scale_setting > limit) n->scale_setting = limit;
+    if (native_scale_quarters(n->scale_setting) > limit * 4u) n->scale_setting = limit;
 }
 
 /* native_init's common half: the Native over exact, dual-source blending when the device has it

@@ -119,7 +119,8 @@ static void native_device_lost(void) { device_lost_check(); }
 
 /* PC SETTINGS' Resolution row (port/hle/pc_settings.c): the scale the pictures are drawn at
    (asked 0) or the one asked for (asked 1: DHD_SCALE's, or the window's match before the limit),
-   native_scale_now's; 0 before the first picture and without this renderer. */
+   native_scale_now's, as scale codes (port/gs/native_scale.h: 1.25x is 0x105); 0 before the first
+   picture and without this renderer. */
 int host_service_gs_scale(int asked)
 {
     if (asked == 2) {  /* a software adapter (finding 262): dhdr_perf_read's adapter kind 4 */

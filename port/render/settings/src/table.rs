@@ -81,7 +81,7 @@ const fn choice(key: &'static str, env: &'static str, choices: &'static [Choice]
 pub const SETTINGS: &[Setting] = &[
     text("iso", "DHD_ISO"),
     // The 3D picture's resolution: 1-8 times the PS2's, or the window's (DHD_SCALE_MAX may cap it).
-    choice("scale", "DHD_SCALE", &[c("1", "1x"), c("2", "2x"), c("3", "3x"), c("4", "4x"), c("5", "5x"), c("6", "6x"),
+    choice("scale", "DHD_SCALE", &[c("1", "1x"), c("1.25", "1.25x"), c("1.5", "1.5x"), c("1.75", "1.75x"), c("2", "2x"), c("3", "3x"), c("4", "4x"), c("5", "5x"), c("6", "6x"),
                                    c("7", "7x"), c("8", "8x"), c("window", "Match window")], "2", "2"),
     choice("window", "DHD_WINDOW", &[c("windowed", "Window"), c("borderless", "Borderless"), c("fullscreen", "Fullscreen")],
            "borderless", "windowed"),

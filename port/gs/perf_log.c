@@ -24,6 +24,7 @@
    in the lines). A thread that does not exist in this run (no graphics threads, the exact
    renderer's missing render thread) or a value the platform cannot measure is n/a. */
 #include "perf_log.h"
+#include "native_scale.h"   /* native_scale_text: scale=1.5 (finding 287) */
 #include "../render/include/dhd_render_ext.h"   /* dhdr_perf_read */
 #include "../host/host_end.h"
 #include <SDL3/SDL_atomic.h>
@@ -357,7 +358,8 @@ static void render_line(double now)
     static const char *const timer[] = {"off", "on", "not offered by this GPU"};
     const char *vsync = getenv("DHD_VSYNC"), *tearing = getenv("DHD_TEARING");
     int no_tearing = (vsync && atoi(vsync)) || (tearing && !atoi(tearing));
-    char view[32], hz[24], rate[16], line[640];
+    char view[32], hz[24], rate[16], line[640], scale[16];
+    native_scale_text(s.scale, scale);
     if (s.vw && s.vh) snprintf(view, sizeof view, "%ux%u", s.vw, s.vh);
     else snprintf(view, sizeof view, "n/a");
     if (s.hz100) snprintf(hz, sizeof hz, "%.2f Hz", s.hz100 / 100.0);
@@ -366,9 +368,9 @@ static void render_line(double now)
     else if (s.fps) snprintf(rate, sizeof rate, "%u", s.fps);
     else snprintf(rate, sizeof rate, "n/a");
     snprintf(line, sizeof line,
-             "perf: render %s scale=%u picture=%ux%u window=%ux%u shown=%s | fps=%s pacing=%s vsync=%s "
+             "perf: render %s scale=%s picture=%ux%u window=%ux%u shown=%s | fps=%s pacing=%s vsync=%s "
              "present_mode=%s display=%s | gpu=%s gpu_timer=%s\n",
-             s.renderer ? s.renderer : "n/a", s.scale, s.pw, s.ph, s.ww, s.wh, view, rate, pacing[s.pacing],
+             s.renderer ? s.renderer : "n/a", scale, s.pw, s.ph, s.ww, s.wh, view, rate, pacing[s.pacing],
              no_tearing ? "on" : "off", present_mode_name(s.mode), hz, gpu[5] < 5 ? kinds[gpu[5]] : "n/a",
              gpu[0] < 3 ? timer[gpu[0]] : "n/a");
     fputs(line, stderr);

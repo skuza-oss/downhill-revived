@@ -41,6 +41,14 @@ fn texture_sized() -> bool { return (native_spec & 0x80000u) != 0u; }
 fn alpha_test() -> u32 { return select(nat.atst, native_spec >> 16u & 7u, (native_spec & 0x20000000u) != 0u); }
 fn unit_alpha() -> bool { return (native_spec & 0x100000u) != 0u; }
 
+// Fractional resolution scales (scale.rs, finding 287): with bit 24 of nat.scale its three bytes
+// count quarters (1x is 4, 1.5x 6); without it they are whole scales, as always. A pipeline
+// specialised for a texel scale (native_texel_scale) is never one of those.
+// (`&`, not `&&`: no branch, as the vertex stage must have none; finding 260)
+fn scale_quarters() -> bool { return (native_texel_scale == 0u) & ((nat.scale & 0x1000000u) != 0u); }
+// What a byte of nat.scale counts for 1x.
+fn scale_unit() -> u32 { return select(1u, 4u, scale_quarters()); }
+
 struct Native {
     target_size: vec2<f32>, flags: u32, atst: u32,
     aref: u32, alpha_scale: f32, texa_alpha: f32, scale: u32,
@@ -106,7 +114,7 @@ fn native_vertex(@location(0) position_in: vec3<f32>, @location(1) stqf: vec4<f3
     // snapping those collapses a few-pixel billboard (grass, canopies, dirt) to one flat
     // sample per GS pixel (finding 196). A select and `&`, not a branch: a vertex stage with
     // no-perspective outputs has none (finding 260, native_spirv checks it).
-    let snap = ((nat.flags & 1024u) != 0u) & ((nat.flags & 32u) == 0u) & ((nat.scale & 255u) > 1u);
+    let snap = ((nat.flags & 1024u) != 0u) & ((nat.flags & 32u) == 0u) & ((nat.scale & 255u) > scale_unit());
     let position = select(position_in, vec3<f32>(ceil(position_in.xy - 0.5), position_in.z), snap);
     o.position = vec4<f32>(position.xy / nat.target_size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), position.z, 1.0);
     o.stqf = stqf;
@@ -167,8 +175,22 @@ fn wrap_coordinate(c: i32, mode: u32, size: u32, low: u32, high: u32) -> u32 {
     return (u32(c) & low) | high;
 }
 
+// texel_xy at a fractional scale (scale_quarters): c counts 1/E GS texels; its middle, wrapped as a
+// GS texel, read from the texture pixel under it at the texture's scale S.
+fn texel_xy_quarters(c: vec2<i32>) -> vec2<i32> {
+    let S = f32(nat.scale >> 8u & 255u) * 0.25;
+    let E = f32(nat.scale >> 16u & 255u) * 0.25;
+    let g = (vec2<f32>(c) + 0.5) / E;
+    let whole = floor(g);
+    let wrap = wrap_mode();
+    let at = vec2<u32>(wrap_coordinate(i32(whole.x), wrap.x, nat.tex_size.x, nat.region.x, nat.region.y),
+                       wrap_coordinate(i32(whole.y), wrap.y, nat.tex_size.y, nat.region.z, nat.region.w));
+    return vec2<i32>(floor((vec2<f32>(nat.tex_offset + vec2<i32>(at)) + (g - whole)) * S));
+}
+
 // The texture pixel holding GS texel c (S: the texture's scale, E: the draw's resolution scale).
 fn texel_xy(c: vec2<i32>) -> vec2<i32> {
+    if (scale_quarters()) { return texel_xy_quarters(c); }
     let S = select(nat.scale >> 8u & 255u, native_texel_scale, native_texel_scale != 0u);
     let E = select(nat.scale >> 16u & 255u, native_texel_scale, native_texel_scale != 0u);
     let step = S / E;
@@ -214,7 +236,8 @@ fn bilinear_u(b: vec2<i32>, f: vec2<f32>) -> vec4<f32> {
     let wrap = wrap_mode();
     let E = select(nat.scale >> 16u & 255u, native_texel_scale, native_texel_scale != 0u);
     let S = select(nat.scale >> 8u & 255u, native_texel_scale, native_texel_scale != 0u);
-    if (texture_sized() && all(wrap <= vec2<u32>(1u)) && all(nat.tex_offset == vec2<i32>(0)) && S == 1u && E == 1u) {
+    let unit = scale_unit();
+    if (texture_sized() && all(wrap <= vec2<u32>(1u)) && all(nat.tex_offset == vec2<i32>(0)) && S == unit && E == unit) {
         let size = vec2<i32>(nat.tex_size);
         let clamped = wrap == vec2<u32>(1u);
         let low = clamped & (b < vec2<i32>(0));
@@ -258,11 +281,13 @@ fn fetch(i: Varyings, uv_in: vec2<f32>, across: vec2<f32>, down: vec2<f32>) -> v
     else {
         let T = nat.scale & 255u;
         let E = select(nat.scale >> 16u & 255u, native_texel_scale, native_texel_scale != 0u);
-        if ((flags & 1024u) != 0u && (flags & 32u) == 0u && T > 1u && E == 1u) {
-            let corner = floor(i.position.xy / f32(T)) * f32(T) - i.position.xy;
+        let unit = scale_unit();
+        let T_factor = f32(T) / f32(unit);
+        if ((flags & 1024u) != 0u && (flags & 32u) == 0u && T > unit && E == unit) {
+            let corner = floor(i.position.xy / T_factor) * T_factor - i.position.xy;
             uv += across * corner.x + down * corner.y;
         }
-        uv *= f32(E);
+        uv *= f32(E) / f32(unit);
         if ((flags & 32u) != 0u) {
             uv -= 0.5;
             let b = vec2<i32>(floor(uv));
@@ -281,11 +306,14 @@ fn fetch_u(i: Varyings, uv_in: vec2<f32>, across: vec2<f32>, down: vec2<f32>) ->
     var t: vec4<f32>;
     let T = nat.scale & 255u;
     let E = select(nat.scale >> 16u & 255u, native_texel_scale, native_texel_scale != 0u);
-    if ((flags & 1024u) != 0u && (flags & 32u) == 0u && T > 1u && E == 1u) {
-        let corner = floor(i.position.xy / f32(T)) * f32(T) - i.position.xy;
+    let unit = scale_unit();
+    let T_factor = f32(T) / f32(unit);
+    let E_factor = f32(E) / f32(unit);
+    if ((flags & 1024u) != 0u && (flags & 32u) == 0u && T > unit && E == unit) {
+        let corner = floor(i.position.xy / T_factor) * T_factor - i.position.xy;
         uv += across * corner.x + down * corner.y;
     }
-    uv *= f32(E);
+    uv *= E_factor;
     if ((flags & 32u) != 0u) {
         uv -= 0.5;
         let b = vec2<i32>(floor(uv));
@@ -411,6 +439,9 @@ fn native_scanout(@builtin(global_invocation_id) tid: vec3<u32>) {
 // ((origin + at/S) & 2047)*S + at%S is (origin*S + at) % (2048*S).
 // With dividend < 65536, the rounded-up 16-bit reciprocal needs at most one
 // quotient correction. All arithmetic stays integer, including non-power-of-two scales.
+// c.w is the scale in quarters (scale.rs; finding 287): the origin's first pixel is
+// (origin * c.w + 1) / 4, origin * S for a whole scale S, and c.y = 2048 * c.w / 4, so a
+// fractional scale (1.5x: 6) wraps the same way.
 @compute @workgroup_size(8, 8, 1)
 fn native_scanout_fast(@builtin(global_invocation_id) tid: vec3<u32>) {
     let a = display_state.a;
@@ -420,7 +451,7 @@ fn native_scanout_fast(@builtin(global_invocation_id) tid: vec3<u32>) {
     let y = tid.y << select(0u, 1u, doubled);
     if (tid.x >= b.y || y >= b.z) { return; }
     let at = vec2<u32>(tid.x, y >> b.w);
-    let dividend = (vec2<u32>(a.w, b.x) & vec2<u32>(2047u)) * c.x + at;
+    let dividend = (((vec2<u32>(a.w, b.x) & vec2<u32>(2047u)) * c.w + 1u) >> vec2<u32>(2u)) + at;
     var q = (dividend * c.z) >> vec2<u32>(16u);
     q -= select(vec2<u32>(0u), vec2<u32>(1u), q * c.y > dividend);
     let xy = dividend - q * c.y;
@@ -603,10 +634,16 @@ fn convert_word(slot: u32, xy: vec2<i32>, depth: bool, unit: f32) -> u32 {
     return u.r | u.g << 8u | u.b << 16u | u.a << 24u;
 }
 
+// The texture pixel at the middle of GS pixel g of a surface at q quarters of a scale (convert.rs:
+// 4 for 1x, 6 for 1.5x): floor((g + 0.5) * q / 4), which for a whole scale s is g * s + s / 2.
+fn convert_centre(g: vec2<u32>, q: u32) -> vec2<u32> {
+    return (g * (2u * q) + q) / 8u;
+}
+
 // A 16-bit surface's pixel at `at` (x | y << 8) of the page at `origin` (GS pixels), as the GS
 // stores it: 5 bits a colour and the alpha bit.
 fn convert_half(slot: u32, origin: vec2<u32>, at: u32, scale: u32) -> u32 {
-    let p = (origin + vec2<u32>(at & 255u, at >> 8u)) * scale + scale / 2u;
+    let p = convert_centre(origin + vec2<u32>(at & 255u, at >> 8u), scale);
     let w = convert_word(slot, vec2<i32>(p), false, 0.0);
     return (w >> 3u & 31u) | (w >> 11u & 31u) << 5u | (w >> 19u & 31u) << 10u | (w >> 31u) << 15u;
 }
@@ -637,8 +674,8 @@ fn native_convert(@builtin(global_invocation_id) tid: vec3<u32>) {
                 convert_half(source - 1u, origin, native_inverse[half + 1u], scale) << 16u;
     } else {
         let at = native_inverse[select(0u, 2048u, s.z == 1u) + (word & 2047u)];
-        let xy = vec2<i32>(i32(((rel % bw) * 64u + (at & 255u)) * scale + scale / 2u),
-                           i32(((rel / bw) * 32u + (at >> 8u)) * scale + scale / 2u));
+        let xy = vec2<i32>(convert_centre(vec2<u32>((rel % bw) * 64u + (at & 255u), (rel / bw) * 32u + (at >> 8u)),
+                                          scale));
         value = convert_word(source - 1u, xy, s.z == 1u, bitcast<f32>(s.w));
     }
     let bits = bits_per_pixel(psm);
