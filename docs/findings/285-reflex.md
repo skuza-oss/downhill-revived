@@ -90,6 +90,12 @@ bottom bands are gone. A picture whose shown surface has no boundary since its l
 warped at all. With Frame Warp off nothing is tracked, copied
 or scanned twice. Markers, pacing and the picture's timing are unchanged.
 
+With Sharp scaling, switching from direct scanout on a straight to a copied picture in a turn
+could make the HUD shimmer at small window sizes. The two paths can select different rows when
+a sample falls exactly halfway between texels. While Frame Warp has a valid HUD snapshot, Sharp
+now samples the copied picture on both straights and turns. NGX still runs only when the camera
+needs correction. Smooth scaling and the path with Frame Warp off are unchanged.
+
 Limits: the scene under a translucent HUD panel stays unwarped with the panel, so its edge
 shows a seam of up to the warp's shift (at most about 2 percent of the width at the 1.9 degree
 reach). A full-screen overlay drawn after the scene (a fade or flash) keeps the whole picture
@@ -118,6 +124,16 @@ pixels matched between the two images in each pair, counting 15,525 on the PUNCH
 on the speed display and 26,145 on the place digits across the nine pairs. In the background,
 204,816 of 209,979 sampled pixels changed. The live comparison did not verify a moving centred
 race marker. Only the synthetic test covered a centred marker.
+
+The Sharp regression test used a 256 by 224 window and 4x resolution. Before the fix, 60 of
+192 pixels in a 24 by 8 speed display sample differed from an unwarped, copied reference on
+61 of 93 visible frames. After the fix all 18,048 sampled pixels matched across 94 visible
+frames. The comparison excluded three fade frames. NGX ran at 2048 by 1792.
+
+A second check with Sharp at 1.5x, 16x anisotropic filtering and anti-aliasing off captured 29
+raw and presented pairs. In seven active turns at 768 by 672 all 75,754 sampled HUD pixels
+matched (12,075 on PUNCH, 43,344 on the speed display and 20,335 on the place digits), while
+158,936 of 163,317 sampled background pixels changed.
 
 ## Earlier checks before HUD separation
 

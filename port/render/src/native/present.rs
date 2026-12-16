@@ -77,6 +77,7 @@ pub struct Presenter {
     uniform: Option<Uniform>,
     /// The present filter's sampler (C's present_sampler).
     sampler: Option<wgpu::Sampler>,
+    point: bool,
     /// The bind group of the display view it was made for (C's present_group): remade when the
     /// display texture is remade (a new size) or the sampler changes.
     group: Option<(wgpu::TextureView, wgpu::BindGroup)>,
@@ -90,7 +91,7 @@ pub struct Presenter {
 
 impl Presenter {
     pub fn new() -> Presenter {
-        Presenter { uniform: None, sampler: None, group: None, direct: Vec::new(), fill: None,
+        Presenter { uniform: None, sampler: None, point: false, group: None, direct: Vec::new(), fill: None,
             #[cfg(feature = "native")]
             aa: super::aa::Filter::new(),
         }
@@ -223,14 +224,18 @@ impl Native {
         // The fill reads the display texture: a picture that is on its surface only is copied
         // there first (below), and drawn from it.
         #[cfg(all(windows, feature = "native"))]
-        // Only with the picture's scene without its HUD (hud.rs): never warp the HUD.
-        let warp = self.hud.scene().is_some() && crate::reflex::will_warp();
+        let warp_scene = self.hud.scene().is_some();
+        #[cfg(all(windows, feature = "native"))]
+        let warp = warp_scene && crate::reflex::will_warp();
         #[cfg(not(all(windows, feature = "native")))]
-        let warp = false;
-        let direct = if r.fill != 0 || warp { None } else {
+        let (warp_scene, warp) = (false, false);
+        // At an exact nearest-sample tie the direct and copied pictures can select different
+        // rows. Keep Sharp on the copy while Warp has a HUD scene, even on straight frames.
+        let use_display = r.fill != 0 || warp || (warp_scene && self.presenter.point);
+        let direct = if use_display { None } else {
             self.display.direct().map(|d| (d.view.clone(), d.map, d.doubled))
         };
-        let copy_first = (r.fill != 0 || warp) && self.display.uncopied();
+        let copy_first = use_display && self.display.uncopied();
         let p = &mut self.presenter;
         let Some(uniform) = p.uniform.as_mut() else {
             log("no present uniform (options was not called)");
@@ -412,7 +417,8 @@ impl Native {
         if p.uniform.is_none() {
             p.uniform = Some(uniform(gpu, &self.objects.uniform_layout));
         }
-        let filter = if flags & DHDR_NATIVE_POINT_FILTER != 0 { wgpu::FilterMode::Nearest } else { wgpu::FilterMode::Linear };
+        p.point = flags & DHDR_NATIVE_POINT_FILTER != 0;
+        let filter = if p.point { wgpu::FilterMode::Nearest } else { wgpu::FilterMode::Linear };
         p.sampler = Some(sampler(gpu, filter));
         p.group = None;
         p.direct.clear();
