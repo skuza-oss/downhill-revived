@@ -1660,7 +1660,7 @@ static FILE *pacing_file(int which)
     return pacing_log[which];
 }
 
-void host_pacing_wait(void)
+static void pacing_wait_grid(void)
 {
     const double period = FIELD_SECONDS;
     unsigned count = work_count, n = count < WORK_SAMPLES ? count : WORK_SAMPLES;
@@ -1980,10 +1980,36 @@ void input_latency_presented(void)
 }
 
 void host_pacing_config(double period, uint64_t field) { pacing_period=display_period(period); pacing_field=field; }
+#ifdef _WIN32
+#include "../render/include/reflex.h"
+#endif
+
+void host_pacing_wait(void)
+{
+    pacing_wait_grid();
+#ifdef _WIN32
+    /* Sleep before pad_refresh, outside the measured input-to-present interval. */
+    if (dhd_reflex_begin()) frame_began = host_wall_seconds();
+#endif
+}
+
 void host_pacing_handoff(int fresh)
 {
     handed_due = fresh ? jit_due : 0;
     handed_began = frame_began;
+#ifdef _WIN32
+    if (dhd_reflex_active()) {
+        /* View zero's world-to-camera basis (0023CB00, 0023D460). Copy on the
+           EE thread only. No guest pointer crosses the picture queue. */
+        const float *rotation = NULL;
+        const uint32_t base = 0x08000000u;
+        if (fresh && *(int *)GUEST(base + 0x29DED8) == 9 &&
+            *(int *)GUEST(base + 0x43F348) == 3 && *(int *)GUEST(base + 0x4B2828) == 1)
+            rotation = GUEST(base + 0x528390);
+        /* View zero's projection from 0023D8D8 / 00222170. */
+        dhd_reflex_end(handed_began, rotation, rotation ? GUEST(base + 0x75AD70) : NULL);
+    }
+#endif
     handed_time = fresh ? host_wall_seconds() : 0;  /* pacing_present's work samples */
     if (latency_on()) latency_handoff();
 }

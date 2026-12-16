@@ -222,10 +222,15 @@ impl Native {
         let objects = &self.objects;
         // The fill reads the display texture: a picture that is on its surface only is copied
         // there first (below), and drawn from it.
-        let direct = if r.fill != 0 { None } else {
+        #[cfg(all(windows, feature = "native"))]
+        // Only with the picture's scene without its HUD (hud.rs): never warp the HUD.
+        let warp = self.hud.scene().is_some() && crate::reflex::will_warp();
+        #[cfg(not(all(windows, feature = "native")))]
+        let warp = false;
+        let direct = if r.fill != 0 || warp { None } else {
             self.display.direct().map(|d| (d.view.clone(), d.map, d.doubled))
         };
-        let copy_first = r.fill != 0 && self.display.uncopied();
+        let copy_first = (r.fill != 0 || warp) && self.display.uncopied();
         let p = &mut self.presenter;
         let Some(uniform) = p.uniform.as_mut() else {
             log("no present uniform (options was not called)");
@@ -254,6 +259,23 @@ impl Native {
         };
         // The frame's size (the configured one; the surface clamps it to the device's limit).
         let (w, h) = surface.frame_texture().map_or((r.window_w, r.window_h), |t| (t.width(), t.height()));
+        let mut encoder = gpu.device.create_command_encoder(
+            &wgpu::CommandEncoderDescriptor { label: Some("native present") });
+        if copy_first {
+            let o = crate::native::scanout::ScanoutObjects { pipeline: &objects.scanout_pipe,
+                fast_pipeline: &objects.scanout_fast_pipe, layout: &objects.scanout_layout };
+            self.display.materialize(gpu, &mut encoder, &o, &objects.uniform_layout);
+        }
+        #[cfg(all(windows, feature = "native"))]
+        let display = if warp {
+            // NGX submits a separate DX12 list. Finish direct scanout before it reads the picture.
+            if copy_first {
+                crate::startup::submit(&gpu.queue, [encoder.finish()]);
+                encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("warped present") });
+            }
+            self.display.texture().zip(self.hud.scene())
+                .and_then(|(src, scene)| crate::reflex::warp(gpu, &mut encoder, src, scene)).unwrap_or(display)
+        } else { display };
         let cut = scissor(r.cut, w, h);
         // The fill only where the picture leaves some of the frame uncovered.
         let fill = r.fill != 0 && cut.is_some_and(|c| c != (0, 0, w, h));
@@ -293,13 +315,6 @@ impl Native {
         if uniform.written != Some(bytes) {
             gpu.queue.write_buffer(&uniform.buffer, 0, &bytes);
             uniform.written = Some(bytes);
-        }
-        let mut encoder = gpu.device.create_command_encoder(
-            &wgpu::CommandEncoderDescriptor { label: Some("native present") });
-        if copy_first {
-            let o = crate::native::scanout::ScanoutObjects { pipeline: &objects.scanout_pipe,
-                fast_pipeline: &objects.scanout_fast_pipe, layout: &objects.scanout_layout };
-            self.display.materialize(gpu, &mut encoder, &o, &objects.uniform_layout);
         }
         let t = crate::native::render::rstat::T::new();
         let fill_pipes = fill.then(|| objects.fill_pipes(gpu, surface.format()));

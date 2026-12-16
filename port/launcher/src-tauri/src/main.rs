@@ -6,6 +6,8 @@
 mod controls;
 mod disc;
 mod game;
+#[cfg(windows)]
+mod reflex;
 mod log;
 mod scale;
 mod update;
@@ -280,10 +282,17 @@ async fn install_update(handle: AppHandle, release: update::Release) -> Result<(
 }
 
 #[tauri::command]
-fn play(handle: AppHandle, app: State<App>) -> Result<(), String> {
+async fn play(handle: AppHandle, app: State<'_, App>) -> Result<bool, String> {
+    #[cfg(not(windows))]
+    let ready = true;
+    #[cfg(windows)]
+    let ready = {
+        let place = app.place.clone();
+        tauri::async_runtime::spawn_blocking(move || reflex::prepare(&place)).await.unwrap_or(false)
+    };
     let mut slot = app.game.lock().unwrap();
     if slot.is_some() {
-        return Ok(());
+        return Ok(ready);
     }
     let child = app.place.start().map_err(|e| format!("can't start {}: {e}", game::GAME_EXE))?;
     *slot = Some(child);
@@ -318,7 +327,7 @@ fn play(handle: AppHandle, app: State<App>) -> Result<(), String> {
         }
         return;
     });
-    Ok(())
+    Ok(ready)
 }
 
 #[tauri::command]
@@ -431,6 +440,8 @@ fn play_at_once(place: game::Place) -> Option<game::Place> {
     if iso.is_none_or(|p| disc::problem(std::path::Path::new(&p)).is_some()) {
         return Some(place);
     }
+    #[cfg(windows)]
+    reflex::prepare(&place);
     let Ok(mut child) = place.start() else { return Some(place) };
     // started by RecompLauncher: no check and no install, whatever auto_update says
     let auto = if game::updated_by_recomplauncher() { "off".to_string() } else { effective(&place, "auto_update") };

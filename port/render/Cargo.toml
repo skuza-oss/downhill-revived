@@ -63,6 +63,7 @@ png = { version = "=0.18.1", default-features = false, optional = true }
 dhd_presence = { path = "presence", optional = true }
 
 [target.'cfg(windows)'.dependencies]
+sha2 = "=0.11.1"
 # Direct3D 12: a lost device's removed reason and DRED (src/lost.rs, finding 171).
 windows = { version = "=0.62.2", default-features = false, features = ["Win32_Graphics_Direct3D12"] }
 windows-link = { version = "=0.2.1", default-features = false }

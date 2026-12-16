@@ -3166,6 +3166,9 @@ static int native_render_next(Native *n)
         fprintf(stderr, "spike_lock: field=%llu start=%.9f ms=%.3f\n", (unsigned long long)f->field, asked,
                 (host_wall_seconds() - asked) * 1e3);
     n->present_due = f->due, n->present_began = f->began, n->present_handed = f->handed;
+#ifdef NATIVE_REFLEX
+    dhd_reflex_submit(f->began);
+#endif
     native_picture(n, f, f->vertices, 1);
     double rs_zread = native_rstat_start();
     native_zread_after(n);

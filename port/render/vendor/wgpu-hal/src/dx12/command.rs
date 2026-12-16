@@ -87,6 +87,12 @@ impl Drop for super::CommandEncoder {
 }
 
 impl super::CommandEncoder {
+    /// Downhill Revived: borrow the open list between passes for NGX.
+    /// The caller must preserve resource states and must not close or reset the list.
+    pub unsafe fn raw_open_list(&mut self) -> Option<&Direct3D12::ID3D12GraphicsCommandList> {
+        self.list.as_ref()
+    }
+
     unsafe fn begin_pass(&mut self, kind: super::PassKind, label: crate::Label) {
         let list = self.list.as_ref().unwrap();
         self.pass.kind = kind;

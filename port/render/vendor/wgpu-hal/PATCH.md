@@ -3,7 +3,7 @@
 This is the crates.io `wgpu-hal` **29.0.3** source, under its original MIT OR
 Apache-2.0 licence (LICENSE.MIT and LICENSE.APACHE). Local changes are marked
 `Downhill Revived`: the Vulkan backend's (below), one DX12 backport and one Metal change on iOS
-(the last two sections).
+(the last two sections). DX12 also exposes a borrowed open command list for NGX between passes (finding 285).
 
 The device shares at most 256 framebuffer lookup entries across command encoders.
 Keys retain upstream's render pass, extent, raw attachments and unique view identities.

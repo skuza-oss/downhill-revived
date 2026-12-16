@@ -24,6 +24,10 @@
 
 typedef Rust NativeExact;
 
+#if defined(_WIN32) && !defined(DHD_GS_TEST_BUILD)
+#include "../render/include/reflex.h"
+#define NATIVE_REFLEX
+#endif
 #define NATIVE_WINDOW "window"
 #include "gpu_rust_shared.inc"   /* native_core.inc, native_snapshot.inc, the shared glue */
 #ifdef DHD_GS_TEST_BUILD   /* the GS test programs (replay.c, test_native_*.c) link without present.c */
@@ -76,6 +80,9 @@ static void native_present(Native *n)
     native_rstat_add(RSTAT_PRESENT, rs);
     if (inside) perf_present_wait(host_wall_seconds() - inside);  /* the acquire: held by the GPU or the display */
     double ready = spikes ? host_wall_seconds() : 0;
+#ifdef NATIVE_REFLEX
+    dhd_reflex_submitted();
+#endif
     if (drawn || n->display_width) n->resize = 0;   /* without a picture yet nothing was configured */
     if (drawn <= 0) return;   /* failed, or skipped: no picture yet, timeout */
     {   /* where the picture is in the window, for the mouse (present.c) */
@@ -91,7 +98,13 @@ static void native_present(Native *n)
     native_rstat_add(RSTAT_PACE, rs);
     rs = native_rstat_start();
     inside = perf_log_on() ? host_wall_seconds() : 0;
+#ifdef NATIVE_REFLEX
+    dhd_reflex_present(1);
+#endif
     counter_present(p->surface, 1);
+#ifdef NATIVE_REFLEX
+    dhd_reflex_present(0);
+#endif
     if (inside) perf_present_wait(host_wall_seconds() - inside);  /* the present call itself */
     input_latency_presented();  /* DHD_INPUT_LATENCY (host.c, finding 280) */
     native_rstat_add(RSTAT_SHOW, rs);

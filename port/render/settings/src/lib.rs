@@ -35,6 +35,10 @@ pub mod launcher;
 pub mod name;
 pub mod phone;
 pub mod table;
+
+/// Identical pin in the launcher and the renderer, including portable installs.
+pub const WARP_DLL: &str = "reflex/310.7/nvngx_latewarp.dll";
+pub const WARP_SHA256: &str = "4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2";
 #[cfg(target_arch = "wasm32")]
 mod web;
 

@@ -825,6 +825,7 @@ impl Native {
             surfaces: crate::native::surfaces::Surfaces::new(),
             converts: crate::native::convert::Converts::new(),
             display: crate::native::scanout::Display::new(),
+            hud: crate::native::hud::Hud::new(),
             pass: crate::native::render::Pass::new(),
             presenter: crate::native::present::Presenter::new(),
             zread: crate::native::zread::ZRead::new(),

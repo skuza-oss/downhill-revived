@@ -41,6 +41,8 @@ pub mod log;
 pub mod lost;
 pub mod memory;
 mod loss_context;
+#[cfg(all(windows, feature = "native"))]
+mod reflex;
 pub mod shaders;
 pub mod startup;
 #[cfg(target_os = "android")]
@@ -123,6 +125,7 @@ pub mod native {
     pub mod convert;
     #[cfg(not(target_arch = "wasm32"))]
     pub mod gpu_stats;
+    pub mod hud;
     pub mod init;
     pub mod pipelines;
     pub mod present;
@@ -153,6 +156,8 @@ pub mod native {
         pub surfaces: surfaces::Surfaces,
         pub converts: convert::Converts,
         pub display: scanout::Display,
+        /// Frame Warp's scene without the HUD (`hud.rs`, finding 285).
+        pub hud: hud::Hud,
         pub pass: render::Pass,
         pub presenter: present::Presenter,
         pub zread: zread::ZRead,

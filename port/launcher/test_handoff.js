@@ -200,6 +200,23 @@ function pageWithApp(invoke) {
 }
 
 async function appHandlers() {
+  // Both writes are part of the same handoff. Managed installs make no update request.
+  {
+    const seen = [];
+    const page = pageWithApp(async (name, args) => {
+      if (name === 'snapshot') return new Promise(() => {});
+      seen.push(name === 'save_setting' ? [args.key, args.value] : name);
+      return true;
+    });
+    await vm.runInContext(`caps = new Set(['graphics-api', 'managed-updates']);
+      state.settings = { reflex: 'off', frame_warp: '0', auto_update: 'on' };
+      (async () => {
+        await checkUpdate();
+        await save('frame_warp', '1', 'warp');
+        await save('reflex', 'off', 'reflex');
+      })()`, page);
+    assert.deepStrictEqual(seen, [['reflex', 'on'], ['frame_warp', '1'], ['frame_warp', '0'], ['reflex', 'off']]);
+  }
   // Reset of a tab whose rows are a setting and Performance mode (three keys), then PLAY at once
   {
     const seen = [];
@@ -278,6 +295,11 @@ async function capsRows() {
   assert.deepStrictEqual(rowsOf(windows, 'graphics').slice(0, 2), ['scale', 'graphics_api'], 'Windows: Graphics API after Resolution');
   for (const caps of [['window', 'pc-settings'], ['touch-settings']]) {
     assert.ok(!rowsOf(caps, 'graphics').includes('graphics_api'), `no Graphics API with ${caps}`);
+  }
+  for (const key of ['reflex', 'frame_warp', 'warp_reach']) {
+    assert.ok(rowsOf(windows, 'graphics').includes(key));
+    assert.ok(!rowsOf(['touch-settings'], 'graphics').includes(key));
+    assert.ok(!rowsOf(['window', 'pc-settings'], 'graphics').includes(key));
   }
   for (const key of ['aa', 'af']) assert.ok(rowsOf(['touch-settings'], 'graphics').includes(key));
   const touch = rowsOf(['touch-settings'], 'touch');

@@ -83,7 +83,7 @@ call, served in arrival order (`launcher_calls.h`, finding 227).
 | `check_update` | | `{release: {version, page, notes?, published?, size?} or null, newer}` | phones: the game's own check (`update_find`, `port/net/update_check.c`); an error `footer.checkFailed` when no source answers |
 | `check_disc` | | `{path, usa}` | the online check (`dhd_disc`, with the game's `iso-check.txt`); desktop sends `disc-progress` while it hashes |
 | `pick_disc` | | desktop: the path chosen, or null; phones: `{job}`, or null when cancelled | phones then send `disc-import` events for that job |
-| `play` | phones: `{edit_touch_layout?}` | null | desktop: the launcher waits for `game-exited`; phones: the game takes the launcher's place. With `edit_touch_layout`: the touch layout editor, then the launcher again on Android, the game's menus on iOS ("`play` with `edit_touch_layout`" below) |
+| `play` | phones: `{edit_touch_layout?}` | desktop: boolean, phones: null | desktop: false when the optional Frame Warp download failed and the game started without it; the launcher waits for `game-exited`; phones: the game takes the launcher's place. With `edit_touch_layout`: the touch layout editor, then the launcher again on Android, the game's menus on iOS ("`play` with `edit_touch_layout`" below) |
 | `open_link` | `{url}` | null | `"discord"`, `"kofi"`, `"webview"` (Android System WebView's Play Store page, `ui/boot.js`) or a page of this repository (`launcher_link`, below) |
 | `install_update` | `{release}` | | desktop (`install-update`) |
 | `stop_game` | | | desktop (`close-game`) |

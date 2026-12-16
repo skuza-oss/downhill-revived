@@ -158,6 +158,9 @@ pub const SETTINGS: &[Setting] = &[
     switch("vsync", "DHD_VSYNC", SWITCH, "1", "0"),
     choice("aa", "DHD_AA", &[c("off", "Off"), c("fxaa", "FXAA"), c("smaa", "SMAA")], "off", "off"),
     choice("af", "DHD_AF", &[c("off", "Off"), c("2", "2x"), c("4", "4x"), c("8", "8x"), c("16", "16x")], "off", "off"),
+    choice("reflex", "DHD_REFLEX", &[c("off", "Off"), c("on", "On"), c("boost", "On + Boost")], "off", "off"),
+    switch("frame_warp", "DHD_FRAME_WARP", SWITCH, "0", "0"),
+    choice("warp_reach", "DHD_WARP_REACH", &[c("0.5", "0.5 deg"), c("1", "1 deg"), c("1.5", "1.5 deg"), c("1.9", "1.9 deg")], "1", "1"),
     switch("perf_counter", "DHD_PERF_COUNTER", SWITCH, "0", "0"),
     switch("unlock_all", "DHD_UNLOCK_ALL", SWITCH, "0", "0"),
     // The touch controls on phones (finding 141, port/hle/touch.c; the TOUCH CONTROLS pages): the

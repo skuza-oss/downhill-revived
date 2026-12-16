@@ -35,6 +35,9 @@ static const SettingChoice setting_choices_fps[] = {{"60", "60 fps"}, {"120", "1
 static const SettingChoice setting_choices_vsync[] = {{"0", "OFF"}, {"1", "ON"}};
 static const SettingChoice setting_choices_aa[] = {{"off", "Off"}, {"fxaa", "FXAA"}, {"smaa", "SMAA"}};
 static const SettingChoice setting_choices_af[] = {{"off", "Off"}, {"2", "2x"}, {"4", "4x"}, {"8", "8x"}, {"16", "16x"}};
+static const SettingChoice setting_choices_reflex[] = {{"off", "Off"}, {"on", "On"}, {"boost", "On + Boost"}};
+static const SettingChoice setting_choices_frame_warp[] = {{"0", "OFF"}, {"1", "ON"}};
+static const SettingChoice setting_choices_warp_reach[] = {{"0.5", "0.5 deg"}, {"1", "1 deg"}, {"1.5", "1.5 deg"}, {"1.9", "1.9 deg"}};
 static const SettingChoice setting_choices_perf_counter[] = {{"0", "OFF"}, {"1", "ON"}};
 static const SettingChoice setting_choices_unlock_all[] = {{"0", "OFF"}, {"1", "ON"}};
 static const SettingChoice setting_choices_touch_preset[] = {{"thumb", "Thumb zones"}, {"classic", "Classic pad"}};
@@ -84,6 +87,9 @@ static const SettingInfo setting_table[] = {
     {"vsync", "DHD_VSYNC", "0", setting_choices_vsync, 2},
     {"aa", "DHD_AA", "off", setting_choices_aa, 3},
     {"af", "DHD_AF", "off", setting_choices_af, 5},
+    {"reflex", "DHD_REFLEX", "off", setting_choices_reflex, 3},
+    {"frame_warp", "DHD_FRAME_WARP", "0", setting_choices_frame_warp, 2},
+    {"warp_reach", "DHD_WARP_REACH", "1", setting_choices_warp_reach, 4},
     {"perf_counter", "DHD_PERF_COUNTER", "0", setting_choices_perf_counter, 2},
     {"unlock_all", "DHD_UNLOCK_ALL", "0", setting_choices_unlock_all, 2},
     {"touch_preset", "DHD_TOUCH_PRESET", "classic", setting_choices_touch_preset, 2},

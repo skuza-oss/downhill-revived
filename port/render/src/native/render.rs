@@ -717,6 +717,7 @@ impl Native {
         timing.begin(gpu, self.pass.encoder(gpu));
         self.pass.timing = timing;
         self.pass.constants = None; // reserve emptied the arena
+        self.hud.begin(p.display_surface);
         // A picture that is shown from its surface only (finding 247) is copied to the display
         // texture before this one draws into that surface, unless this one shows a picture of its
         // own (a scanout, a movie, black), which replaces it.
@@ -747,7 +748,10 @@ impl Native {
         t.add(rstat::WRITE);
         let t = rstat::T::new();
         let shown = match p.movie {
-            Some((w, h, pixels)) => self.display.movie(gpu, w, h, pixels),
+            Some((w, h, pixels)) => {
+                self.hud.hide();
+                self.display.movie(gpu, w, h, pixels)
+            }
             None => self.scan_out(p),
         };
         t.add(rstat::SCANOUT);
@@ -824,6 +828,14 @@ impl Native {
                 continue;
             }
             let Some(target) = surface(p, k.target).filter(|t| has_texture(Some(t)) && t.depth == 0) else { continue };
+            // Frame Warp (finding 285): the scene, copied before the HUD is drawn over it (hud.rs).
+            if self.hud.on() && self.hud.draw(k.target as usize, k.depth_key, k.color_mask) {
+                if let Some(texture) = self.surfaces.get(k.target as usize).and_then(|s| s.texture.clone()) {
+                    self.pass.end_reason("frame-warp-hud");
+                    let encoder = self.pass.encoder(gpu);
+                    self.hud.snapshot(gpu, encoder, k.target as usize, &texture);
+                }
+            }
             let mut depth = if k.depth >= 0 && k.depth_key & 8 != 0 { surface(p, k.depth) } else { None };
             if depth.is_some_and(|d| !has_texture(Some(d)) || d.depth == 0 || d.size != target.size) {
                 depth = None;
@@ -1163,6 +1175,7 @@ impl Native {
     fn scan_out(&mut self, p: &Picture) -> bool {
         let gpu = self.gpu;
         if p.display_surface == DISPLAY_OFF {
+            self.hud.hide();
             let encoder = self.pass.encoder(gpu);
             return self.display.black(encoder);
         }
@@ -1177,7 +1190,17 @@ impl Native {
             fast_pipeline: &self.objects.scanout_fast_pipe, layout: &self.objects.scanout_layout };
         let encoder = self.pass.encoder(gpu);
         pass_trace::event("compute-scanout", p.display_surface as i32, -1);
-        self.display.scanout(gpu, encoder, &mut self.arenas, &o, &view, info.scale, &p.display)
+        let shown = self.display.scanout(gpu, encoder, &mut self.arenas, &o, &view, info.scale, &p.display);
+        if self.hud.on() {
+            let encoder = self.pass.encoder(gpu);
+            if shown {
+                self.hud.scan_out(gpu, encoder, &mut self.arenas, &o, &self.objects.uniform_layout,
+                                  p.display_surface, view.texture().size(), info.scale, &p.display);
+            } else {
+                self.hud.hide();
+            }
+        }
+        shown
     }
 
     /// native_draw_passes: one draw command into the open pass. GS blending wants As / 128 for SA

@@ -22,10 +22,13 @@ const has = (cap) => caps.has(cap);
 const TABS = [
   ['graphics', [
     { key: 'scale', label: 'row.scale', hint: () => scaleHint(), type: 'select', option: (v, t) => scaleOption(v, t), allow: (v) => scaleOffered(v) },
-    // Direct3D 12 or Vulkan (issue #129): Windows only, where the launcher reports `graphics-api`
     { key: 'graphics_api', label: 'row.graphicsApi', hint: 'row.graphicsApi.hint', type: 'select', needs: 'graphics-api' },
     { key: 'aa', label: 'row.aa', hint: 'row.aa.hint', type: 'select' },
     { key: 'af', label: 'row.af', hint: 'row.af.hint', type: 'select' },
+    // Direct3D 12 or Vulkan (issue #129): Windows only, where the launcher reports `graphics-api`
+    { key: 'reflex', label: 'row.reflex', hint: 'row.reflex.hint', type: 'select', needs: 'graphics-api', when: () => get('graphics_api') !== 'vulkan', offHint: 'row.reflex.dx12' },
+    { key: 'frame_warp', label: 'row.warp', type: 'switch', needs: 'graphics-api', hint: 'row.warp.hint', when: () => get('graphics_api') !== 'vulkan', offHint: 'row.reflex.dx12' },
+    { key: 'warp_reach', label: 'row.reach', type: 'select', needs: 'graphics-api', hint: 'row.reach.hint', when: () => get('frame_warp') === '1' && get('graphics_api') !== 'vulkan', hideOff: true },
     { key: 'DHD_ASPECT', label: 'row.aspect', hint: () => (has('touch-settings') ? 'row.aspect.hintTouch' : 'row.aspect.hint'), type: 'seg' },
     { key: 'DHD_PRESENT_FILTER', label: 'row.scaling', hint: 'row.scaling.hint', type: 'seg', needs: 'pc-settings' },
     { key: 'widescreen', label: 'row.widescreen', hint: 'row.widescreen.hint', type: 'switch', needs: 'touch-settings' },
@@ -133,7 +136,11 @@ async function write(key, value) {
 
 async function save(key, value, label) {
   try {
-    await operation(() => write(key, value));
+    await operation(async () => {
+      if (key === 'frame_warp' && value === '1' && get('reflex') === 'off') await write('reflex', 'on');
+      if (key === 'reflex' && value === 'off' && get('frame_warp') === '1') await write('frame_warp', '0');
+      await write(key, value);
+    });
     flash(t('settings.saved', { what: label }));
   } catch (e) {
     fail(errorText(e));
@@ -993,11 +1000,13 @@ async function installUpdate() {
 // only says it is starting; the desktop's launcher waits for game-exited.
 async function play(options) {
   try {
-    await call('play', options && options.editTouchLayout ? { edit_touch_layout: true } : {});
+    if (has('graphics-api') && get('graphics_api') !== 'vulkan' && get('frame_warp') === '1') setPrimary({ text: t('footer.reflex'), icon: 'i-download', disabled: true });
+    const ready = await call('play', options && options.editTouchLayout ? { edit_touch_layout: true } : {});
     if (has('close-game')) state.running = true;
     else state.starting = true;
     state.error = null;
     renderFooter();
+    if (ready === false) status('', null, t('footer.noWarp'));
   } catch (e) {
     // a save that never answered (bridge.js, the handoff gate): the game did not start; try again
     const retry = e && e.code === 'footer.handoffStuck' ? { label: t('footer.tryAgain'), icon: 'i-play', onclick: () => play(options) } : null;

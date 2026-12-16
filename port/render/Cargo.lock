@@ -518,6 +518,7 @@ dependencies = [
  "png",
  "pollster",
  "raw-window-handle",
+ "sha2",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

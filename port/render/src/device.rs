@@ -510,7 +510,10 @@ pub fn init(o: &DeviceOptions) -> bool {
 
 /// Makes `g` the process's device (the browser's async init). False if there is one already.
 pub fn install(g: Gpu) -> bool {
-    GPU.set(g).is_ok()
+    let installed = GPU.set(g).is_ok();
+    #[cfg(all(windows, feature = "native"))]
+    if installed { crate::reflex::init(GPU.get().unwrap()); }
+    installed
 }
 
 /// Latches a failed init (the browser's async init failed).
