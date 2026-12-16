@@ -515,6 +515,28 @@ Start at 2x for texture filtering and increase it if the game still runs smoothl
 Restart the game after changing these options. On devices with both filters, find the separate
 **Scaling** setting for fitting the final picture to the screen under **Display**.
 
+**NVIDIA DLSS** is off by default. On Windows, choose the native renderer and Direct3D 12
+in the launcher's **Settings > Graphics**. Each feature needs support from your NVIDIA GPU
+and driver. Support for one feature does not guarantee support for the others.
+
+- **DLAA** smooths edges at output resolution. **DLSS Super Resolution** reconstructs the
+  picture from a smaller image. Quality, Balanced, Performance and Ultra Performance use
+  progressively lower input resolutions.
+- **DLSS 5 Neural Rendering** is a separate experimental effect that can change the look
+  of the scene. Leave it off to use DLAA or Super Resolution alone.
+- **Frame Generation** adds an intermediate picture between rendered frames without
+  changing how often the game updates. It requires Reflex, a supported GPU and
+  hardware-accelerated GPU scheduling in Windows. While Frame Generation runs,
+  the game pauses **Frame Warp** to keep the camera aligned. If Frame Generation
+  cannot start, Frame Warp can still run when selected and supported.
+
+If DLSS is off, choosing Neural Rendering or Frame Generation in the launcher selects DLAA.
+Press **Play** with an internet connection the first time you use a feature. The launcher
+downloads the required NVIDIA files separately and checks their SHA-256 hashes. If a file
+is missing, fails verification or the driver cannot run a feature, the game skips that
+feature. Check `dhd.log` for details. To return to your usual anti-aliasing, turn off both
+extra features, set DLSS to Off and restart the game.
+
 On Windows with a GeForce card, use Direct3D 12 and the native renderer. In the launcher's
 **Settings > Graphics**, **NVIDIA Reflex** can lower input delay. **On + Boost** keeps GPU clocks
 high and can use more power. **Reflex 2 Frame Warp** is experimental on RTX cards. It also enables
@@ -557,6 +579,9 @@ first start. The REVIVED SETTINGS page writes most of them for you.
 | `scale` | `2` | the 3D picture's resolution, whole numbers from `1` to `8`, `1.25`, `1.5`, `1.75` or `window` |
 | `aa` | `off` | edge smoothing on the native renderer, `off`, `fxaa` or `smaa` |
 | `af` | `off` | anisotropic filtering, `off`, `2`, `4`, `8` or `16`. Off keeps the original texture pack filtering |
+| `dlss` | `off` | `dlaa` at output resolution, or Super Resolution at `quality`, `balanced`, `performance` or `ultra` (Ultra Performance) |
+| `dlss_nr` | `0` | `1` requests experimental DLSS 5 Neural Rendering |
+| `dlss_fg` | `0` | `1` requests Frame Generation with Reflex |
 | `reflex` | `off` | on Windows with Direct3D 12 and GeForce, `off`, `on` or `boost` |
 | `frame_warp` | `0` | `1` enables experimental camera correction on RTX and turns on Reflex |
 | `warp_reach` | `1` | maximum correction in degrees per frame, `0.5`, `1`, `1.5` or `1.9` |

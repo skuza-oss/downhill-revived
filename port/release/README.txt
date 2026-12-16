@@ -137,6 +137,24 @@ Graphics and controls
 - In the launcher's Controls tab, choose a controller and Test controller to see live input
   without navigating menus. Press Esc to finish or wait 15 seconds.
 
+NVIDIA DLSS (Windows, native renderer, Direct3D 12)
+All three settings start off. In the launcher's Graphics tab, choose DLAA to smooth edges
+at output resolution or DLSS Super Resolution to reconstruct the picture from a smaller
+image. Quality, Balanced, Performance and Ultra Performance use progressively smaller inputs.
+
+DLSS 5 Neural Rendering is a separate experimental effect that changes how the scene looks.
+Frame Generation adds an intermediate picture between game frames without changing the
+simulation. It requires Reflex and hardware-accelerated GPU scheduling in Windows.
+Choosing either option while DLSS is off selects DLAA. Frame Generation pauses Frame Warp
+while it runs. If Frame Generation cannot start, Frame Warp remains available on supported
+systems.
+
+Each feature needs a compatible NVIDIA GPU and driver. On first use, press Play while online
+so the launcher can download and verify the required NVIDIA files. If a feature is unsupported
+or its files are missing or fail verification, the game skips it. Check dhd.log for details.
+To restore ordinary anti-aliasing, turn off Neural Rendering, Frame Generation and DLSS,
+then restart the game.
+
 NVIDIA Reflex (Windows, native DirectX 12)
 In the launcher's Graphics tab, choose On for low latency or On + Boost to keep GPU clocks
 high. Boost can increase power use. Both use the installed NVIDIA driver.
