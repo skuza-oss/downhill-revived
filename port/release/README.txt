@@ -137,50 +137,9 @@ Graphics and controls
 - In the launcher's Controls tab, choose a controller and Test controller to see live input
   without navigating menus. Press Esc to finish or wait 15 seconds.
 
-NVIDIA DLSS (Windows, native renderer, Direct3D 12)
-All three settings start off. In the launcher's Graphics tab, choose DLAA to smooth edges
-at output resolution or DLSS Super Resolution to reconstruct the picture from a smaller
-image. Quality, Balanced, Performance and Ultra Performance use progressively smaller inputs.
-
-DLSS 5 Neural Rendering is a separate experimental effect that changes how the scene looks.
-Frame Generation adds an intermediate picture between game frames without changing the
-simulation. It requires Reflex and hardware-accelerated GPU scheduling in Windows.
-Choosing either option while DLSS is off selects DLAA. Frame Generation pauses Frame Warp
-while it runs. If Frame Generation cannot start, Frame Warp remains available on supported
-systems.
-
-Frame Generation uses NVIDIA Streamline on supported RTX 40 and newer cards. On GeForce
-RTX 20 and 30 cards, enabling it also downloads the experimental community runtime
-dlssg_for_sm86 (146 MB). The launcher keeps its files in the game's data folder. Support
-depends on the card and driver.
-
-On GeForce RTX 20, 30 and 40 series cards, Neural Rendering uses the experimental
-DLSS Unlocked community mod with OptiScaler and a modified, unsigned model. Play
-downloads about 745 MB on first use and starts a private copy of the game. The first
-race may pause while the model loads. Turn Neural Rendering off and restart to run
-the ordinary game again. Other cards use the signed NVIDIA model when supported.
-Neural Rendering resolution starts at 100% of the DLSS input size. Auto aims for 720
-lines at launch. With 1080p DLAA on an RTX 3070, try 50% for speed or 66.7% for more
-detail. Super Resolution uses a smaller input, so the same scale processes fewer pixels.
-The display resolution stays the same. You can also enable Frame Generation with Reflex.
-For community NR messages, see dlss-nr/NR-v0.10.11/OptiScaler.log in the data folder.
-
-Each feature needs a compatible NVIDIA GPU and driver. On first use, press Play while online
-so the launcher can download and verify the required files. If a feature is unsupported
-or its files are missing or fail verification, the game skips it. Check dhd.log for details.
-To restore ordinary anti-aliasing, turn off Neural Rendering, Frame Generation and DLSS,
-then restart the game.
-
 NVIDIA Reflex (Windows, native DirectX 12)
 In the launcher's Graphics tab, choose On for low latency or On + Boost to keep GPU clocks
 high. Boost can increase power use. Both use the installed NVIDIA driver.
-
-Reflex 2 Frame Warp is experimental on RTX. Enabling it also turns on Reflex. On the first
-Play, the launcher downloads and verifies the NVIDIA runtime (about 1 MB). Later runs use the
-local copy. If the download fails, the game still starts and the launcher retries next time.
-Frame Warp adjusts the chase camera in single-view races. Reach limits each turn correction.
-The race HUD and full-screen fades stay unwarped. If the game cannot tell where the HUD
-starts, it skips correction. Lower reach if you see a seam around translucent panels in turns.
 
 Texture packs (upscale mods)
 Texture replacement packs made for PCSX2 work unchanged (PNG files named by PCSX2's texture

@@ -12,6 +12,8 @@ the PS2 symbols (Symbols, the default) or what each button does (Actions); Edit 
 sizes each button, 25 % to 600 %, with undo; tablets get their own larger defaults) or a controller. A
 **SKIP** button ends the flight over the track before a race, the movies and the title's demo. The
 game's cheat codes are typed on the touch pause menu's **CODES** page.
+Choose **Stick + D-pad** to steer while tapping the arrows with another finger.
+Lower **Stick Range** for more sensitive steering or **Opacity** to see more of the track.
 
 **What you need**
 - Any arm64 phone or tablet with Android 10 or later and Vulkan (most phones since 2018),

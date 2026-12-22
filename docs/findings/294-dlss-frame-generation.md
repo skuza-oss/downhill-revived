@@ -1,6 +1,9 @@
 # 294: DLSS Frame Generation on native Windows DX12
 
-Status: in progress
+Status: current
+Checked: 2026-12-22
+
+This finding describes experimental Windows builds only. See finding 298 for the build switches.
 
 Branch `feat/graphics-controls` from 870c87c6, started 2026-12-16.
 

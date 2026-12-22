@@ -1,6 +1,7 @@
 # 289: Touch steering with the stick and D-pad together (#130, #131)
 
-Status: in progress
+Status: current
+Checked: 2026-12-22
 
 Branch `feat/graphics-controls` from `main` 15f0cccc, started 2026-12-16.
 

@@ -515,55 +515,9 @@ Start at 2x for texture filtering and increase it if the game still runs smoothl
 Restart the game after changing these options. On devices with both filters, find the separate
 **Scaling** setting for fitting the final picture to the screen under **Display**.
 
-**NVIDIA DLSS** is off by default. On Windows, choose the native renderer and Direct3D 12
-in the launcher's **Settings > Graphics**. Each feature needs support from your NVIDIA GPU
-and driver. Support for one feature does not guarantee support for the others.
-
-- **DLAA** smooths edges at output resolution. **DLSS Super Resolution** reconstructs the
-  picture from a smaller image. Quality, Balanced, Performance and Ultra Performance use
-  progressively lower input resolutions.
-- **DLSS 5 Neural Rendering** is a separate experimental effect that can change the look
-  of the scene. On GeForce RTX 20, 30 and 40 series cards, the launcher uses the
-  **DLSS Unlocked** community mod with OptiScaler and a modified, unsigned NR model.
-  The first download is about 745 MB. The mod runs beside a private game copy and
-  can pause briefly when the model first loads. Turn Neural Rendering off and
-  restart to return to the ordinary game. Other cards use the signed NVIDIA model
-  when supported.
-- **Frame Generation** adds an intermediate picture between rendered frames without
-  changing how often the game updates. It requires Reflex, a supported GPU and
-  hardware-accelerated GPU scheduling in Windows. While Frame Generation runs,
-  the game pauses **Frame Warp** to keep the camera aligned. If Frame Generation
-  cannot start, Frame Warp can still run when selected and supported. On RTX 20
-  and 30 series cards, Frame Generation uses a separate community download,
-  **dlssg_for_sm86** (146 MB).
-
-**Neural Rendering resolution** sets the community model size. It starts at 100%
-of the **DLSS input** width and height. Auto aims for up to 720 lines when you launch.
-On an RTX 3070 with 1080p DLAA, try 50% (960x540) for speed or 66.7% (1280x720) for
-more detail. The display stays at 1080p. Super Resolution starts with a smaller input,
-so the same percentage gives a smaller model. You can also use Frame Generation with
-Reflex if supported. Restart the game to apply changes.
-
-If DLSS is off, choosing Neural Rendering or Frame Generation in the launcher selects DLAA.
-Press **Play** with an internet connection the first time you use a feature. The launcher
-downloads the selected runtimes separately and checks their SHA-256 hashes. If a file
-is missing, fails verification or the driver cannot run a feature, the game skips that
-feature. Check `dhd.log` for game messages and `dlss-nr/NR-v0.10.11/OptiScaler.log`
-in the data folder for community NR messages. To use ordinary anti-aliasing, turn off both
-extra features, set DLSS to Off and restart the game.
-
 On Windows with a GeForce card, use Direct3D 12 and the native renderer. In the launcher's
 **Settings > Graphics**, **NVIDIA Reflex** can lower input delay. **On + Boost** keeps GPU clocks
-high and can use more power. **Reflex 2 Frame Warp** is experimental on RTX cards. It also enables
-Reflex and adjusts the chase camera during single-view races. **Frame Warp reach** limits the
-correction on each frame. The first time you press Play, the launcher downloads and verifies the
-optional runtime (about 1 MB). If it cannot get the file, the game starts without Frame Warp and
-the launcher tries again next time.
-
-Frame Warp corrects the scene before the race HUD is drawn. It skips correction when it cannot
-find where the HUD starts. Full-screen fades stay unwarped. The scene behind translucent panels
-also stays still, so a small seam can appear along their edges. Lower **Frame Warp reach** if
-you notice it during turns.
+high and can use more power. Reflex is off by default and uses the installed NVIDIA driver.
 
 The Graphics tab's **Performance** group makes the game lighter on slower PCs and phones:
 Performance Mode ON turns off the three effects below it (the riders' shadows and the sun's glow,
@@ -594,13 +548,7 @@ first start. The REVIVED SETTINGS page writes most of them for you.
 | `scale` | `2` | the 3D picture's resolution, whole numbers from `1` to `8`, `1.25`, `1.5`, `1.75` or `window` |
 | `aa` | `off` | edge smoothing on the native renderer, `off`, `fxaa` or `smaa` |
 | `af` | `off` | anisotropic filtering, `off`, `2`, `4`, `8` or `16`. Off keeps the original texture pack filtering |
-| `dlss` | `off` | `dlaa` at output resolution, or Super Resolution at `quality`, `balanced`, `performance` or `ultra` (Ultra Performance) |
-| `dlss_nr` | `0` | `1` requests experimental DLSS 5 Neural Rendering |
-| `dlss_nr_scale` | `1` | community NR model size relative to DLSS input, `auto`, `1`, `0.75`, `0.666667`, `0.5`, `0.375` or `0.25` |
-| `dlss_fg` | `0` | `1` requests Frame Generation with Reflex |
 | `reflex` | `off` | on Windows with Direct3D 12 and GeForce, `off`, `on` or `boost` |
-| `frame_warp` | `0` | `1` enables experimental camera correction on RTX and turns on Reflex |
-| `warp_reach` | `1` | maximum correction in degrees per frame, `0.5`, `1`, `1.5` or `1.9` |
 | `window` | `borderless` | `windowed`, `borderless` or `fullscreen` |
 | `widescreen` | `1` | `1` the monitor's shape, `0` off, or a shape such as `21:9` |
 | `DHD_ASPECT` | `wide` | the picture's shape: `wide`, `4:3`, `16:9`, `stretch` or `pixels` |

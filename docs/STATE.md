@@ -12,7 +12,7 @@ in `online/server/wrangler.jsonc`, player defaults are `port/render/settings/src
   rebuilds the retail executable byte for byte. PCSX2 is the behavioural reference.
 - **Downhill Revived**, the PC port built from that source: `port/`, applied at build time, so
   `src/` keeps matching. Released for Windows, with macOS, Linux and Android as experimental
-  builds (`port/release/`, the GitHub releases).
+  builds and an unsigned experimental iOS IPA (`port/release/`, the GitHub releases).
 
 ## Matching decomp: finishing
 
@@ -172,6 +172,12 @@ in `online/server/wrangler.jsonc`, player defaults are `port/render/settings/src
 
 ## What players get
 
+- Managed launches through RecompLauncher defer updates to it (finding 286). The desktop
+  launcher tests and remaps four controllers with a live diagram (288). Touch players can
+  use the stick and D-pad together and change stick range and opacity (289).
+- Native rendering offers fractional scales (287), FXAA or SMAA and anisotropic filtering
+  (290). Windows Direct3D 12 also offers driver Reflex and Boost (285). Frame Warp and
+  the DLSS work in findings 291-297 require experimental builds (298).
 - REVIVED SETTINGS at the top of the game's options, with Display, Graphics, Controls, Online
   and Game tabs (finding 163), saved to dhd.ini (findings 064, 101): resolution scale
   (capped by GPU memory and said so, finding 136), window mode, widescreen with the HUD anchored,

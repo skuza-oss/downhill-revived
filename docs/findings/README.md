@@ -23,12 +23,12 @@ out of date). New findings: copy `TEMPLATE.md` to the next free number on the la
 | Matching decomp | 002 compiler, 003 build, 004 small data, 012 C idioms, 013/014 asm forms, 074 NONMATCHING, `docs/WORKER.md` | 001 |
 | Port core (wasm32 core, 64-bit host) | 081 plan, 082 host runtime, 088 one 64-bit build, 099 one code path, 104 tests | 015, 017, 018, 020 (32-bit parts) |
 | Game clock and pacing | 139 delta-time clock, 142 replays on it, 052 just-in-time frames, 026 vblank wait | 027, 036, 049 (survey still true), 067 |
-| Renderer (GS, Rust/wgpu) | 021 GS core, 084 WGSL, 085/086 Rust renderer, 088 CL2, 131 draw pass, 045/136 scale, 171 lost device | 025, 031-033, 035, 038 |
+| Renderer (GS, Rust/wgpu) | 021 GS core, 084 WGSL, 085/086 Rust renderer, 088 CL2, 131 draw pass, 045/136 scale, 171 lost device, 285 Reflex, 287 fractional scale, 290 filtering, 298 experimental features | 025, 031-033, 035, 038 |
 | VU0/VU1 | 016, 019, 030, 090 (VU1R, OP3, SP1) | 027, 029, 037 |
 | Audio and movies | 022, 133, 055 | |
 | Online (state sync) | 044 puppets, 047 race protocol, 114 any frame rate, 118/119 rooms, 123, 128, 135, 137, 144, 158 SFU transport, 177 room sessions, 186 P2P rooms (hub star, SFU fallback), 169 snapshots, 202 puppets on this game's physics, 173 stalls, 175 rejoin in a race, 179, `docs/online-protocol.md` | 039-042 (lockstep parts) |
-| Menus, settings, input | 050, 064, 092, 101/102 settings, 059/134 controllers, 141 touch, 056/140 widescreen | 065 (WM_CHAR part) |
-| Launcher, releases, installers | 093, 125, 138, 143, 098 disc check | 053, 054, 070 |
+| Menus, settings, input | 050, 064, 092, 101/102 settings, 059/134 controllers, 141/289 touch, 288 controller diagram, 056/140 widescreen | 065 (WM_CHAR part) |
+| Launcher, releases, installers | 093, 125, 138, 143, 098 disc check, 286 RecompLauncher | 053, 054, 070 |
 | Speed (PC) | 089, 090, 129 perf log, 130/131 iGPU | 031, 032, 046, 048, 051, 066, 069 |
 | Android and phones | 091, 107, 108, 126/127 low-end profile, 143, 145, 146-149, 170 PowerVR | |
 | Browser | 083, 087, 102 | |
@@ -309,19 +309,20 @@ out of date). New findings: copy `TEMPLATE.md` to the next free number on the la
 | 282 | [touch: AUDIO / OTHER's rows (issue #125) and the custom playlist's songs (issue #118)](282-touch-menu-taps.md) | current |  |
 | 283 | [touch: Classic's six shoulder buttons (#126) and HIDE in Edit Layout (#128)](283-touch-shoulders-hide.md) | current |  |
 | 284 | [two launcher settings (Stick, Graphics API) and the touch overlay drawn as triangles](284-launcher-settings-overlay.md) | current |  |
-| 285 | [NVIDIA Reflex and chase-camera Frame Warp](285-reflex.md) | in progress |  |
-| 286 | [RecompLauncher data folders and managed updates](286-recomplauncher-managed.md) | in progress |  |
-| 287 | [fractional rendering scales](287-fractional-scale.md) | in progress |  |
-| 288 | [Interactive controller diagram in the launcher](288-controller-diagram.md) | in progress |  |
-| 289 | [Touch steering with the stick and D-pad together (#130, #131)](289-touch-dual.md) | in progress |  |
-| 290 | [anti-aliasing and anisotropic filtering](290-filtering.md) | in progress |  |
-| 291 | [DLSS Super Resolution and DLAA on native DX12](291-dlss.md) | in progress |  |
-| 292 | [DLSS depth and motion from the pre-HUD scene](292-dlss-guides.md) | in progress |  |
-| 293 | [DLSS 5 Neural Rendering](293-dlss-nr.md) | in progress |  |
-| 294 | [DLSS Frame Generation on native Windows DX12](294-dlss-frame-generation.md) | in progress |  |
-| 295 | [DLSS settings and launcher downloads](295-dlss-launcher.md) | in progress |  |
-| 296 | [DLSS race camera and projection jitter](296-dlss-camera.md) | in progress |  |
-| 297 | [Independent model resolution for community Neural Rendering](297-nr-scale.md) | in progress |  |
+| 285 | [NVIDIA Reflex and chase-camera Frame Warp](285-reflex.md) | current |  |
+| 286 | [RecompLauncher data folders and managed updates](286-recomplauncher-managed.md) | current |  |
+| 287 | [fractional rendering scales](287-fractional-scale.md) | current |  |
+| 288 | [Interactive controller diagram in the launcher](288-controller-diagram.md) | current |  |
+| 289 | [Touch steering with the stick and D-pad together (#130, #131)](289-touch-dual.md) | current |  |
+| 290 | [anti-aliasing and anisotropic filtering](290-filtering.md) | current |  |
+| 291 | [DLSS Super Resolution and DLAA on native DX12](291-dlss.md) | current |  |
+| 292 | [DLSS depth and motion from the pre-HUD scene](292-dlss-guides.md) | current |  |
+| 293 | [DLSS 5 Neural Rendering](293-dlss-nr.md) | current |  |
+| 294 | [DLSS Frame Generation on native Windows DX12](294-dlss-frame-generation.md) | current |  |
+| 295 | [DLSS settings and launcher downloads](295-dlss-launcher.md) | current |  |
+| 296 | [DLSS race camera and projection jitter](296-dlss-camera.md) | current |  |
+| 297 | [Independent model resolution for community Neural Rendering](297-nr-scale.md) | current |  |
+| 298 | [graphics experiments in Windows development builds](298-graphics-experiments.md) | current |  |
 | 075 | no file: the portable-core plan was numbered 075 on its branch and merged as 081 | renumbered | see 081 |
 | 113 | no file: the delta-time clock work was numbered 113 on its branch; the mixer's VBLANK time is in 139 | renumbered | see 139 |
 <!-- index:end -->

@@ -13,13 +13,14 @@ VODKA (https://github.com/skuza-oss/vodka) and tomk134/vodka-fw, GPL-3.0-or-late
   For Neural Rendering, VODKA credits bangforyourbuck-sudo, somacoder, Git-Uzair, morphberry,
   Giuseppe Barchetta and Jx275.
 
-NVIDIA runtime files
+NVIDIA runtime files (experimental builds only)
+  Public builds do not download Frame Warp, DLSS or the community packages below.
   The optional NVIDIA DLLs for Frame Warp, DLSS and Streamline are distributed separately
-  under their own terms. The launcher downloads them on demand and verifies their SHA-256
+  under their own terms. Experimental builds download them on demand and verifies their SHA-256
   hashes. The game package does not include these DLLs.
 
 DLSS Unlocked (https://github.com/ShyVortex/dlss-unlocked), NR-v0.10.11
-  The optional community Neural Rendering package is downloaded separately.
+  Experimental builds can download the community Neural Rendering package separately.
   ShyVortex's launcher and packaging project uses the MIT license. Its OptiScaler
   fork (https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG) is GPL version 3.
   Upstream credits OptiScaler, wilsjo2, Dagherbou and the other contributors.
@@ -30,7 +31,7 @@ DLSS Unlocked (https://github.com/ShyVortex/dlss-unlocked), NR-v0.10.11
   dlss-nr/NR-v0.10.11/cache in the game data folder for notices and terms.
 
 dlssg_for_sm86 (https://github.com/sdli1995/dlssg_for_sm86), 0.4.3-bugfix2
-  The launcher can separately download this community Frame Generation runtime for
+  Experimental builds can download this community Frame Generation runtime for
   GeForce RTX 20 and 30 series cards. Its C++ source uses the MIT license below.
   The NVIDIA DLSS-G runtime and the binary kernel pack derived from NVIDIA code
   retain separate terms. The kernel pack is not covered by the MIT license.

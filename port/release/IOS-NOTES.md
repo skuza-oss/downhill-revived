@@ -9,7 +9,9 @@ Controls tab > Touch Controls; Button Style shows the PS2 symbols (Symbols, the 
 or what each button does (Actions); Edit Layout moves and sizes each button, 25 % to 600 %, with undo;
 iPads get their own larger defaults) or a controller (MFi, Xbox, PlayStation). A **SKIP** button ends
 the flight over the track before a race, the movies and the title's demo. The game's cheat codes
-are typed on the touch pause menu's **CODES** page. The iOS port was first made by Gustavo Ribeiro
+are typed on the touch pause menu's **CODES** page.
+Choose **Stick + D-pad** to steer while tapping the arrows with another finger.
+Lower **Stick Range** for more sensitive steering or **Opacity** to see more of the track. The iOS port was first made by Gustavo Ribeiro
 (`ribeirogustav`).
 
 **What you need**

@@ -1,6 +1,7 @@
 # 286: RecompLauncher data folders and managed updates
 
-Status: in progress
+Status: current
+Checked: 2026-12-22
 
 Branch `feat/graphics-controls` from `main` 15f0cccc, started 2026-12-16.
 
@@ -21,3 +22,8 @@ launcher tests, the handoff tests and check the packaged manifest on each suppor
 
 Existing Linux beta saves can live in the old unpacked AppImage. Never overwrite a player's
 current saves automatically. Copy them to the new data folder before uninstalling the old package.
+
+## Result
+
+Managed desktop launches defer updates to RecompLauncher. The player guide covers the
+Linux beta save locations and manual migration. Standalone launches keep their updater.

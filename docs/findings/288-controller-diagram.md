@@ -1,6 +1,7 @@
 # 288: Interactive controller diagram in the launcher
 
-Status: in progress
+Status: current
+Checked: 2026-12-22
 
 Branch `feat/graphics-controls` from `main` 15f0cccc, started 2026-12-16. GitHub issue #94.
 

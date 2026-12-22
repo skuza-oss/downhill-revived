@@ -1,6 +1,9 @@
 # 285: NVIDIA Reflex and chase-camera Frame Warp
 
-Status: in progress
+Status: current
+Checked: 2026-12-22
+
+Public builds offer Reflex and Boost. Only experimental builds with `reflex2` offer Frame Warp and reach (finding 298).
 
 Branch `feat/graphics-controls` from `main` 15f0cccc, started 2026-12-16. Adapted from a2d09ae9.
 
