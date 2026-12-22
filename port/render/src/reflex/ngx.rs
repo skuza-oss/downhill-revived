@@ -371,7 +371,7 @@ fn load_core(device: usize, sr: bool, warp: bool) -> Result<Core, String> {
     let warp = warp && verify(dhd_settings::WARP_DLL.into(), dhd_settings::WARP_SHA256);
     let dlss = PathBuf::from("dlss");
     let sr = sr && verify(dlss.join(dhd_settings::DLSS_DLL), dhd_settings::DLSS_SHA256);
-    let nr = sr
+    let nr = dhd_settings::experimental::DLSS_NR && sr
         && std::env::var("DHD_DLSS_NR").as_deref() == Ok("1")
         && verify(
             dlss.join(dhd_settings::DLSS_NR_DLL),

@@ -15,3 +15,13 @@ publish = false
 
 [lib]
 path = "src/lib.rs"
+
+[features]
+default = []
+reflex2 = []
+dlss = []
+dlaa = []
+dlss_nr = ["dlaa"]
+dlss_fg = ["dlaa"]
+fg_compat = ["dlss_fg"]
+nr_compat = ["dlss_nr"]

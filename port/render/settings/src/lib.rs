@@ -29,6 +29,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod c;
 pub mod controls;
+pub mod experimental;
 mod ini;
 pub mod install;
 pub mod launcher;

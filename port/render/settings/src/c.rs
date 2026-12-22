@@ -76,7 +76,19 @@ pub unsafe extern "C" fn dhd_settings_load(
 /// Only adjust the values the game will use. Explicit environment overrides still win.
 #[cfg(windows)]
 fn dlss_defaults(vars: &mut [(String, String)], get: impl Fn(&str) -> Option<String>) {
-    let value = |key: &str| get(key).or_else(|| vars.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()));
+    use crate::experimental::allowed;
+    // Keep hidden choices on disk, but never let them change public defaults (e.g. Reflex).
+    for (key, v) in vars.iter_mut() {
+        if !allowed(key, v) {
+            if let Some(setting) = crate::table::find(key) {
+                *v = setting.default.into();
+            }
+        }
+    }
+    let value = |key: &str| {
+        get(key).or_else(|| vars.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()))
+            .filter(|v| allowed(key, v))
+    };
     if value("DHD_WGPU_BACKEND").as_deref() != Some("dx12") || value("DHD_RENDER").as_deref() != Some("native") {
         return;
     }
@@ -102,11 +114,22 @@ fn dlss_prerequisites_preserve_explicit_modes_and_aa() {
         dlss_defaults(&mut env.vars, |_| None);
         env.vars.into_iter().find(|(k, _)| k == key).unwrap().1
     };
-    assert_eq!(effective(b"dlss_nr=1", "DHD_DLSS"), "dlaa");
+    use crate::experimental::{DLSS, DLSS_NR, DLSS_FG, REFLEX2};
+    let mut env = crate::environment(Some(&crate::Ini::parse(b"aa=smaa")), |_| false);
+    dlss_defaults(&mut env.vars, |key| match key {
+        "DHD_DLSS_FG" | "DHD_DLSS_NR" => Some("1".into()),
+        _ => None,
+    });
+    let value = |key: &str| env.vars.iter().find(|(k, _)| k == key).unwrap().1.as_str();
+    assert_eq!(value("DHD_REFLEX"), if DLSS_FG { "on" } else { "off" });
+    assert_eq!(value("DHD_DLSS"), if DLSS_FG || DLSS_NR { "dlaa" } else { "off" });
+    assert_eq!(value("DHD_AA"), "smaa");
+    assert_eq!(effective(b"frame_warp=1", "DHD_FRAME_WARP"), if REFLEX2 { "1" } else { "0" });
+    assert_eq!(effective(b"dlss_nr=1", "DHD_DLSS"), if DLSS_NR { "dlaa" } else { "off" });
     assert_eq!(effective(b"dlss_nr=1", "DHD_REFLEX"), "off");
-    assert_eq!(effective(b"dlss_fg=1", "DHD_REFLEX"), "on");
+    assert_eq!(effective(b"dlss_fg=1", "DHD_REFLEX"), if DLSS_FG { "on" } else { "off" });
     assert_eq!(effective(b"dlss_fg=1\nreflex=boost", "DHD_REFLEX"), "boost");
-    assert_eq!(effective(b"dlss_fg=1\ndlss=quality", "DHD_DLSS"), "quality");
+    assert_eq!(effective(b"dlss_fg=1\ndlss=quality", "DHD_DLSS"), if DLSS { "quality" } else if DLSS_FG { "dlaa" } else { "off" });
     assert_eq!(effective(b"dlss_fg=1\naa=smaa", "DHD_AA"), "smaa");
     assert_eq!(effective(b"dlss_fg=1\ngraphics_api=vulkan", "DHD_DLSS"), "off");
 }

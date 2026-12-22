@@ -176,13 +176,16 @@ def fiber_test(t, a, cc, wabt, out, env):
     return 0
 
 
-def rust_library(t, work):
+def rust_library(t, work, experimental):
     """The Rust library's report (rustgs.build): here, or for linux-x64 in WSL without cargo, from
     rustgs.py on the Windows side (WSL's interop, python.exe)."""
     import rustgs  # cargo through rustgs only (its flags, version gate, checks and cache)
     if t.key != 'linux-x64' or shutil.which('cargo') or not shutil.which('python.exe'):
         try:
-            return rustgs.build(t.rust)
+            features = rustgs.parse_features(experimental)
+            if not set(features).issubset(rustgs.EXPERIMENTAL):
+                raise RuntimeError('unknown experiment. Choices: ' + ', '.join(rustgs.EXPERIMENTAL))
+            return rustgs.build(t.rust, features)
         except rustgs.Refused as why:
             raise RuntimeError('rustgs: refused: %s' % why)
 
@@ -273,6 +276,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('module', type=Path, nargs='*')
     p.add_argument('--target', choices=sorted(TARGETS), default='win-x64')
+    p.add_argument('--experimental', default='', help='comma-separated graphics experiments (Windows development only)')
     p.add_argument('--fake', action='store_true', help='the integration fixture (win-x64)')
     p.add_argument('--run', action='store_true', help='bounded headless execution (not android-arm64)')
     p.add_argument('--fiber-test', action='store_true',
@@ -364,7 +368,9 @@ def main():
         # SDL3 and the Rust library first: their checks are quick to fail, the module's C is not
         sdl_lib, sdl_include, sdl_libs = sdl(t, a)
         step('SDL3')
-        report = rust_library(t, work)
+        if a.experimental and (not t.windows or a.release):
+            p.error('--experimental is only for Windows development builds')
+        report = rust_library(t, work, a.experimental)
         step('Rust library')
         if a.fake:
             wasm = work / 'fake.wasm'

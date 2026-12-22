@@ -196,7 +196,7 @@ pub fn init(gpu: &Gpu) {
     crate::dlss::init(gpu);
     let env = |k: &str| std::env::var(k).unwrap_or_default();
     let mode = env("DHD_REFLEX");
-    let warp = env("DHD_FRAME_WARP") == "1";
+    let warp = dhd_settings::experimental::REFLEX2 && env("DHD_FRAME_WARP") == "1";
     if !warp && !crate::dlss::fg::active() && !matches!(mode.as_str(), "on" | "boost") {
         return;
     }

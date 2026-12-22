@@ -35,7 +35,7 @@ fn diagnostics() -> bool {
 /// Initialize first, before direct NGX and before presentation. The Streamline support
 /// query uses this device's LUID, not the adapter the launcher guessed was in use.
 pub(crate) fn init(gpu: &Gpu) {
-    if std::env::var("DHD_DLSS_FG").as_deref() != Ok("1") {
+    if !dhd_settings::experimental::DLSS_FG || std::env::var("DHD_DLSS_FG").as_deref() != Ok("1") {
         return;
     }
     if gpu.info.vendor != 0x10de

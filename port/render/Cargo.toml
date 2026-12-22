@@ -40,6 +40,14 @@ native = ["wgpu/std", "wgpu/parking_lot", "wgpu/dx12", "wgpu/vulkan", "wgpu/meta
 web = ["wgpu/std", "wgpu/webgpu", "wgpu/wgsl", "wgpu/fragile-send-sync-non-atomic-wasm",
        "dep:wasm-bindgen", "dep:js-sys", "dep:web-sys", "dep:wasm-bindgen-futures"]
 test-hooks = []
+reflex2 = ["dhd_settings/reflex2"]
+dlss = ["dhd_settings/dlss"]
+dlaa = ["dhd_settings/dlaa"]
+dlss_nr = ["dhd_settings/dlss_nr"]
+dlss_fg = ["dhd_settings/dlss_fg"]
+fg_compat = ["dhd_settings/fg_compat"]
+nr_compat = ["dhd_settings/nr_compat"]
+
 no-fp-guard = []   # negative control only; rustgs refuses it outside its selftest
 
 [dependencies]

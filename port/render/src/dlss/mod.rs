@@ -51,7 +51,9 @@ pub extern "C" fn dhd_dlss_render_size(w: u32, h: u32, axis: u32) -> u32 {
 }
 
 pub(crate) fn init(gpu: &Gpu) {
-    let env = |key| std::env::var(key).unwrap_or_default();
+    let env = |key: &str| {
+        std::env::var(key).ok().filter(|v| dhd_settings::experimental::allowed(key, v)).unwrap_or_default()
+    };
     let want_nr = env("DHD_DLSS_NR") == "1";
     // Direct launches follow the launcher's dependency rule. NR and Frame
     // Generation need a reconstructed scene even without an upscale preset.

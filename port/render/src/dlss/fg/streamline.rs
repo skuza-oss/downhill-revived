@@ -466,11 +466,11 @@ fn load(device: &ID3D12Device, legacy: bool) -> Result<Api, String> {
     }
     folders.push(models);
     let warp = data.join(dhd_settings::WARP_DLL);
-    if warp.exists() && std::env::var("DHD_FRAME_WARP").as_deref() == Ok("1") {
+    if dhd_settings::experimental::REFLEX2 && warp.exists() && std::env::var("DHD_FRAME_WARP").as_deref() == Ok("1") {
         held.push(checked_file(&warp, dhd_settings::WARP_SHA256)?);
         folders.push(warp.parent().unwrap().to_owned());
     }
-    if legacy {
+    if legacy && dhd_settings::experimental::FG_COMPAT {
         compatibility_provider(&data)?;
     }
     let path = wide(interposer.as_os_str());
