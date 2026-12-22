@@ -57,8 +57,19 @@ fn caps() -> Vec<&'static str> {
         caps.push("managed-updates");
     }
     #[cfg(windows)]
-    if dlss::supports_nr_scale() {
-        caps.push("nr-scale");
+    {
+        use dhd_settings::experimental as flags;
+        for (enabled, cap) in [
+            (flags::REFLEX2, "frame-warp"),
+            (flags::DLSS || flags::DLAA, "dlss"),
+            (flags::DLSS_NR, "dlss-nr"),
+            (flags::DLSS_FG, "dlss-fg"),
+            (flags::NR_COMPAT && dlss::supports_nr_scale(), "nr-scale"),
+        ] {
+            if enabled {
+                caps.push(cap);
+            }
+        }
     }
     caps
 }
@@ -155,7 +166,14 @@ fn add_played(place: &game::Place, since: &mut Instant) {
 #[tauri::command]
 fn snapshot(app: State<App>) -> Snapshot {
     let ini = dhd_settings::read(&app.place.settings()).unwrap_or_default();
-    let settings = serde_json::from_str(&dhd_settings::launcher::values_json(&ini)).expect("the settings' JSON");
+    // A previous experimental build may have saved hidden options. They must
+    // neither disable AA and manual scale nor trigger a runtime progress banner.
+    let mut settings: serde_json::Value = serde_json::from_str(&dhd_settings::launcher::values_json(&ini)).expect("the settings' JSON");
+    for s in dhd_settings::SETTINGS {
+        if !dhd_settings::experimental::allowed(s.env, settings[s.key].as_str().unwrap_or_default()) {
+            settings[s.key] = s.default.into();
+        }
+    }
     let iso = ini.written("iso");
     let pack = ini
         .written("texture_pack")
@@ -180,7 +198,15 @@ fn snapshot(app: State<App>) -> Snapshot {
 /// settings crate's JSON (dhd_settings::launcher), which a phone's bridge returns too.
 #[tauri::command]
 fn settings_schema() -> serde_json::Value {
-    serde_json::from_str(&dhd_settings::launcher::schema_json()).expect("the settings' JSON")
+    let mut schema: serde_json::Value = serde_json::from_str(&dhd_settings::launcher::schema_json()).expect("the settings' JSON");
+    for row in schema.as_array_mut().unwrap() {
+        if row["key"] == "dlss" {
+            row["choices"].as_array_mut().unwrap().retain(|choice| {
+                dhd_settings::experimental::allowed("DHD_DLSS", choice[0].as_str().unwrap())
+            });
+        }
+    }
+    schema
 }
 
 /// The rider name saved for what the player typed (dhd_settings::name::normalise; "": none).
@@ -214,6 +240,9 @@ fn controls_edit(app: State<App>, device: usize, edit: controls::Request, kind: 
 }
 
 fn save(place: &game::Place, key: &str, value: &str) -> Result<(), String> {
+    if dhd_settings::find(key).is_some_and(|s| !dhd_settings::experimental::allowed(s.env, value)) {
+        return Err("setting unavailable in this build".into());
+    }
     match dhd_settings::save(&place.settings(), key, value) {
         Ok(true) => Ok(()),
         Ok(false) => Err("settings are off (DHD_SETTINGS)".into()),

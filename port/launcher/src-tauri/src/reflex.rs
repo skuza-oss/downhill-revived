@@ -45,7 +45,7 @@ fn install(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 pub fn prepare(place: &Place) -> bool {
-    if effective(place, "frame_warp") == "1" && effective(place, "graphics_api") != "vulkan"
+    if dhd_settings::experimental::REFLEX2 && effective(place, "frame_warp") == "1" && effective(place, "graphics_api") != "vulkan"
         && effective(place, "renderer") == "native" {
         if let Err(e) = install(&place.data.join(WARP_DLL)) {
             eprintln!("Frame Warp unavailable, starting without it: {e}");

@@ -344,11 +344,13 @@ async function capsRows() {
     assert.ok(!rowsOf(caps, 'graphics').includes('graphics_api'), `no Graphics API with ${caps}`);
   }
   assert.ok(!rowsOf(windows, 'graphics').includes('dlss_nr_scale'), 'no NR sizing without the community runtime');
-  const community = rowsOf([...windows, 'nr-scale'], 'graphics');
+  const experimental = [...windows, 'dlss', 'dlss-nr', 'dlss-fg', 'frame-warp'];
+  const community = rowsOf([...experimental, 'nr-scale'], 'graphics');
   assert.strictEqual(community.indexOf('dlss_nr_scale'), community.indexOf('dlss_nr') + 1);
   assert.strictEqual(vm.runInContext("TABS[0][1].find(r => r.key === 'dlss_nr_scale').hideOff", page), true);
   for (const key of ['dlss', 'dlss_nr', 'dlss_fg', 'reflex', 'frame_warp', 'warp_reach']) {
-    assert.ok(rowsOf(windows, 'graphics').includes(key));
+    assert.strictEqual(rowsOf(windows, 'graphics').includes(key), key === 'reflex');
+    assert.ok(rowsOf(experimental, 'graphics').includes(key));
     assert.ok(!rowsOf(['touch-settings'], 'graphics').includes(key));
     assert.ok(!rowsOf(['window', 'pc-settings'], 'graphics').includes(key));
   }

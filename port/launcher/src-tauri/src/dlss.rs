@@ -3,6 +3,7 @@
 mod nr_files;
 mod nr_run;
 use crate::{game::Place, log};
+use dhd_settings::experimental as flags;
 use dhd_settings::{
     DLSS_DLL, DLSS_NR_DLL, DLSS_NR_SHA256, DLSS_SHA256, SM86_DIR, SM86_DLLS, STREAMLINE_DIR, STREAMLINE_DLLS,
 };
@@ -232,12 +233,18 @@ pub fn supports_nr_scale() -> bool {
     adapter_kind() != Adapter::Standard
 }
 
+pub(super) fn filtered(ini: &dhd_settings::Ini, key: &str, env: impl Fn(&str) -> Option<String>) -> String {
+    let value = ini.effective(key, env);
+    let setting = dhd_settings::find(key).expect("known graphics setting");
+    if flags::allowed(setting.env, &value) { value } else { setting.default.to_owned() }
+}
+
 fn requested(
     ini: &dhd_settings::Ini,
     env: impl Fn(&str) -> Option<String>,
     adapter: impl FnOnce() -> Adapter,
 ) -> Vec<&'static Package<'static>> {
-    let get = |key| ini.effective(key, &env).to_ascii_lowercase();
+    let get = |key| filtered(ini, key, &env).to_ascii_lowercase();
     if get("graphics_api") != "dx12" || get("renderer") != "native" {
         return Vec::new();
     }
@@ -250,11 +257,11 @@ fn requested(
     let kind = if nr || fg { adapter() } else { Adapter::Standard };
     let mut packages = vec![&SR];
     if nr {
-        packages.push(if kind == Adapter::Standard { &NR } else { &COMMUNITY_NR });
+        packages.push(if !flags::NR_COMPAT || kind == Adapter::Standard { &NR } else { &COMMUNITY_NR });
     }
     if fg {
         packages.push(&FG);
-        if kind == Adapter::Rtx20Or30 {
+        if flags::FG_COMPAT && kind == Adapter::Rtx20Or30 {
             packages.push(&SM86);
         }
     }
@@ -263,6 +270,9 @@ fn requested(
 
 /// SR/DLAA is required by both enhancements. Once it is ready, either can fail independently.
 pub fn prepare(place: &Place, mut progress: impl FnMut(&'static str, u64, u64)) -> (Vec<&'static str>, Option<Run>) {
+    if !flags::DLSS && !flags::DLAA {
+        return (Vec::new(), None);
+    }
     let ini = dhd_settings::read(&place.settings()).unwrap_or_default();
     let mut missing = Vec::new();
     let mut run = None;
@@ -311,10 +321,14 @@ mod tests {
         assert!(labels(&off, &[("DHD_DLSS", "invalid")]).is_empty());
         assert!(labels(&ini, &[("DHD_WGPU_BACKEND", "Vulkan")]).is_empty());
         assert!(labels(&ini, &[("DHD_RENDER", "exact")]).is_empty());
-        assert_eq!(labels(&ini, &[]), ["row.dlss", "row.nr", "row.fg"]);
-        assert_eq!(labels(&off, &[("DHD_DLSS_FG", "1")]), ["row.dlss", "row.fg"]);
-        assert_eq!(labels(&off, &[("DHD_DLSS_NR", "1")]), ["row.dlss", "row.nr"]);
-        assert_eq!(labels(&off, &[("DHD_DLSS", "DLAA")]), ["row.dlss"]);
+        let mut expected = Vec::new();
+        if flags::DLSS || flags::DLSS_NR || flags::DLSS_FG { expected.push("row.dlss"); }
+        if flags::DLSS_NR { expected.push("row.nr"); }
+        if flags::DLSS_FG { expected.push("row.fg"); }
+        assert_eq!(labels(&ini, &[]), expected);
+        assert_eq!(labels(&off, &[("DHD_DLSS_FG", "1")]), if flags::DLSS_FG { vec!["row.dlss", "row.fg"] } else { vec![] });
+        assert_eq!(labels(&off, &[("DHD_DLSS_NR", "1")]), if flags::DLSS_NR { vec!["row.dlss", "row.nr"] } else { vec![] });
+        assert_eq!(labels(&off, &[("DHD_DLSS", "DLAA")]), if flags::DLAA { vec!["row.dlss"] } else { vec![] });
     }
 
     #[test]
@@ -331,14 +345,14 @@ mod tests {
                 .map(|p| p.dir)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(paths(Adapter::Rtx40), ["dlss", COMMUNITY_NR.dir, STREAMLINE_DIR]);
-        assert_eq!(
-            paths(Adapter::Rtx20Or30),
-            ["dlss", COMMUNITY_NR.dir, STREAMLINE_DIR, SM86_DIR]
-        );
-        assert_eq!(paths(Adapter::Standard), ["dlss", "dlss", STREAMLINE_DIR]);
+        for kind in [Adapter::Rtx40, Adapter::Rtx20Or30, Adapter::Standard] {
+            let files = paths(kind);
+            assert_eq!(files.contains(&COMMUNITY_NR.dir), flags::NR_COMPAT && kind != Adapter::Standard);
+            assert_eq!(files.contains(&SM86_DIR), flags::FG_COMPAT && kind == Adapter::Rtx20Or30);
+            assert_eq!(files.contains(&STREAMLINE_DIR), flags::DLSS_FG);
+        }
         let off = dhd_settings::Ini::parse(b"dlss=quality\n");
-        assert_eq!(requested(&off, |_| None, || panic!("unexpected probe")).len(), 1);
+        assert_eq!(requested(&off, |_| None, || panic!("unexpected probe")).len(), usize::from(flags::DLSS));
     }
 
     #[test]
@@ -360,10 +374,8 @@ mod tests {
         assert!(requested(&off, |_| None, || panic!("unexpected DXGI probe")).is_empty());
         let on = dhd_settings::Ini::parse(b"dlss_fg = 1\n");
         let packages = requested(&on, |_| None, || Adapter::Rtx20Or30);
-        assert_eq!(
-            packages.iter().map(|p| p.dir).collect::<Vec<_>>(),
-            ["dlss", STREAMLINE_DIR, SM86_DIR]
-        );
+        assert_eq!(packages.iter().any(|p| p.dir == SM86_DIR), flags::FG_COMPAT);
+        assert_eq!(packages.is_empty(), !flags::DLSS_FG);
     }
 
     #[test]

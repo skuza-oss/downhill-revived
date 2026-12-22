@@ -108,7 +108,7 @@ fn verified_game_copy(src: &Path, dest: &Path) -> Result<()> {
 
 impl Run {
     pub(super) fn stage(place: &Place, ini: &dhd_settings::Ini) -> Result<Self> {
-        let get = |key| ini.effective(key, |n| std::env::var(n).ok());
+        let get = |key| super::filtered(ini, key, |n| std::env::var(n).ok());
         let mode = get("dlss");
         let mode = if mode.eq_ignore_ascii_case("off") {
             "dlaa".to_owned()
