@@ -35,7 +35,8 @@
         ],
         "args": [
             "--play"
-        ]
+        ],
+        "opens": "game"
     },
     "config": [
         {
@@ -263,5 +264,42 @@
             "help": "Your memory card saves.",
             "open": "saves"
         }
-    ]
+    ],
+    "system": {
+        "windows": {
+            "version": "10"
+        },
+        "linux": {
+            "glibc": "2.35",
+            "minimum": {
+                "os": "64-bit, glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36, Linux Mint 21 and later), a Vulkan driver (Mesa 22+, NVIDIA 470+)"
+            }
+        },
+        "macos": {
+            "version": "11",
+            "minimum": {
+                "os": "macOS 11 or later",
+                "cpu": "Apple silicon (M1 or later)",
+                "gpu": "Apple silicon (M1 or later)",
+                "ram": "8 GB"
+            },
+            "recommended": {
+                "cpu": "any M-series Mac",
+                "gpu": "any M-series Mac"
+            }
+        },
+        "minimum": {
+            "os": "Windows 10/11 64-bit",
+            "cpu": "a 4-thread CPU from about 2016 (Core i5 6th gen, Ryzen 3 1200; estimate)",
+            "gpu": "a Direct3D 12 or Vulkan GPU, integrated is fine (Intel UHD 620, AMD Vega 8; estimate)",
+            "ram": "4 GB",
+            "storage": "about 2.4 GB for your disc image and about 300 MB for the game"
+        },
+        "recommended": {
+            "cpu": "a 6-core CPU (Ryzen 5 3600, Core i5 10th gen)",
+            "gpu": "GTX 1060 / RX 580 for 4x, RTX 2060 / RX 6600 for 8x (estimate)",
+            "ram": "8 GB"
+        },
+        "notes": "On Linux: WebKitGTK 4.1 for the launcher's zip (the AppImage carries it). Steam Deck works."
+    }
 }
